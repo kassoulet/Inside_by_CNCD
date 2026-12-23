@@ -5,7 +5,7 @@ virtual clock using the libopenmpt time map web/assets/music_times.json); the de
 the frame-wait spin loops, i.e. K ISR ticks (default K=10, i.e. 28.6 frames/s - an idealised Pentium) are injected per main-loop iteration; ISR rate = 285.714 ticks per music second (see emu.py).  Starting at any START_SEC works: the script table fires every
 entry up to that position in one go (the scene state is then 'frames since its trigger' - but a scene triggered by the catch-up starts at START_SEC).
 Output in OUTDIR: frames.npy (N,200,320) uint8 mode-13h screen, pals.npy (N,768) uint8 6-bit VGA DAC, meta.json (per frame: time, order, row, tick1058c4, tick1058c8, frame#)
-[--png: also indexed PNGs].   Usage example: python3 golden.py 98.38 520 /tmp/flight 1"""
+[--png: also indexed PNGs].   Usage example: python3 golden.py 98.38 520 ~/tmp/claude/flight 1"""
 import sys,json,os,struct,time
 import emu as E
 from emu import *
@@ -31,7 +31,7 @@ def dump():
     mats=[];idx=[]
     for k in range(nf):
         f=S2.unpack('<13I',rd(fa+0x34*k,0x34));mats.append(f[4]);idx.append(((f[5]-vb)//0x40,(f[6]-vb)//0x40,(f[7]-vb)//0x40));
-    import json;json.dump({'mats':[hex(m) for m in mats],'idx':idx,'mat1':hex(rd32(0x106fd4)),'mat2':hex(rd32(0x106fdc))},open('/tmp/claude-1000/-home-gautier-SynologyDrive-code-current-demoports/91951738-5f01-4865-8a2c-a6ee1d150e48/scratchpad/boxfaces.json','w'))
+    import json;json.dump({'mats':[hex(m) for m in mats],'idx':idx,'mat1':hex(rd32(0x106fd4)),'mat2':hex(rd32(0x106fdc))},open(os.path.expanduser('~/tmp/claude/claude-1000/-home-gautier-SynologyDrive-code-current-demoports/91951738-5f01-4865-8a2c-a6ee1d150e48/scratchpad/boxfaces.json'),'w'))
     print('face material counts',{hex(m):mats.count(m) for m in set(mats)})
     import struct as S2
     f=lambda a:S2.unpack('<f',rd(a,4))[0]

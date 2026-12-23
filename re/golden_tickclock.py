@@ -6,7 +6,7 @@ virtual clock using the libopenmpt time map web/assets/music_times.json); the de
 the frame-wait spin loops, i.e. K ISR ticks (default K=10, i.e. 28.6 frames/s - an idealised Pentium) are injected per main-loop iteration; ISR rate = 285.714 ticks per music second (see emu.py).  Starting at any START_SEC works: the script table fires every
 entry up to that position in one go (the scene state is then 'frames since its trigger' - but a scene triggered by the catch-up starts at START_SEC).
 Output in OUTDIR: frames.npy (N,200,320) uint8 mode-13h screen, pals.npy (N,768) uint8 6-bit VGA DAC, meta.json (per frame: time, order, row, tick1058c4, tick1058c8, frame#)
-[--png: also indexed PNGs].   Usage example: python3 golden.py 98.38 520 /tmp/flight 1"""
+[--png: also indexed PNGs].   Usage example: python3 golden.py 98.38 520 ~/tmp/claude/flight 1"""
 import sys,json,os,struct,time
 import sys; sys.path.insert(0,'/home/gautier/SynologyDrive/code/current/demoports/inside/re')
 import emu as E

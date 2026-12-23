@@ -5,7 +5,7 @@ virtual clock using the libopenmpt time map web/assets/music_times.json); the de
 the frame-wait spin loops, i.e. K ISR ticks (default K=10, i.e. 28.6 frames/s - an idealised Pentium) are injected per main-loop iteration; ISR rate = 285.714 ticks per music second (see emu.py).  Starting at any START_SEC works: the script table fires every
 entry up to that position in one go (the scene state is then 'frames since its trigger' - but a scene triggered by the catch-up starts at START_SEC).
 Output in OUTDIR: frames.npy (N,200,320) uint8 mode-13h screen, pals.npy (N,768) uint8 6-bit VGA DAC, meta.json (per frame: time, order, row, tick1058c4, tick1058c8, frame#)
-[--png: also indexed PNGs].   Usage example: python3 golden.py 98.38 520 /tmp/flight 1"""
+[--png: also indexed PNGs].   Usage example: python3 golden.py 98.38 520 ~/tmp/claude/flight 1"""
 import sys,json,os,struct,time
 import emu as E
 from emu import *
@@ -31,7 +31,7 @@ def dump():
     sh=[S2.unpack('<hh',rd(vb+0x40*i+0x30,4)) for i in range(nv)]
     ln=rd32(0x106fd0);amb=rd32(rd32(0x106fc4)+0x40)
     cam=rd32(rd32(0x106fc4)+0x38);bM=S2.unpack('<9d',rd(bx+0x70,72))
-    json.dump({'T':rd32(0x1058c4),'ts':rd32(0x1058c8),'sh':sh,'light':S2.unpack('<3i',rd(ln+0x10,12)),'peak':rd32(ln+0xcc),'range':rd32(ln+0xc8),'amb':amb,'wlight':S2.unpack('<3i',rd(ln+0x1c,12)),'campos':S2.unpack('<3i',rd(cam+0x10,12)),'W':bM,'verts':[S2.unpack('<3i',rd(vb+0x40*i+8,12)) for i in range(nv)],'flags':[rd32(vb+0x40*i+4) for i in range(nv)],'normals':[S2.unpack('<3i',rd(vb+0x40*i+0x34,12)) for i in range(nv)]},open('/tmp/claude-1000/-home-gautier-SynologyDrive-code-current-demoports/91951738-5f01-4865-8a2c-a6ee1d150e48/scratchpad/ishade.json','w'))
+    json.dump({'T':rd32(0x1058c4),'ts':rd32(0x1058c8),'sh':sh,'light':S2.unpack('<3i',rd(ln+0x10,12)),'peak':rd32(ln+0xcc),'range':rd32(ln+0xc8),'amb':amb,'wlight':S2.unpack('<3i',rd(ln+0x1c,12)),'campos':S2.unpack('<3i',rd(cam+0x10,12)),'W':bM,'verts':[S2.unpack('<3i',rd(vb+0x40*i+8,12)) for i in range(nv)],'flags':[rd32(vb+0x40*i+4) for i in range(nv)],'normals':[S2.unpack('<3i',rd(vb+0x40*i+0x34,12)) for i in range(nv)]},open(os.path.expanduser('~/tmp/claude/claude-1000/-home-gautier-SynologyDrive-code-current-demoports/91951738-5f01-4865-8a2c-a6ee1d150e48/scratchpad/ishade.json'),'w'))
     print('T',rd32(0x1058c4))
     o=rd32(0x106fcc); nv=rd32(o+0xd4); va=rd32(o+0xd0); nf=rd32(o+0xdc); fa=rd32(o+0xd8)
     V=[];p=va

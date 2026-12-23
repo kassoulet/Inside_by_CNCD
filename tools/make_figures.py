@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Figures of the write-ups -> figures/.   usage: python3 tools/make_figures.py
 Needs: re/assets (python3 tools/dat.py), matplotlib/numpy/pillow, and golden/port frame dirs produced by
-  python3 re/golden.py START 120 /tmp/ig_START 1      and      node tools/render_node.mjs START 120 10 /tmp/ip_START
+  python3 re/golden.py START 120 ~/tmp/claude/ig_START 1      and      node tools/render_node.mjs START 120 10 ~/tmp/claude/ip_START
 for the START times listed in SCENES (original / port, 28.6 frames per second).  The golden run starts a scene 'frames since its trigger', so the port frames are
 matched to the golden ones with the best time shift (searched +-60 ticks); the shift is printed on the figure."""
 import os,sys,json,struct,glob
@@ -15,7 +15,7 @@ plt.rcParams.update({'figure.dpi':110,'savefig.dpi':130,'font.size':9})
 SCENES=[('0.2','intro'),('19.7','logo'),('29.6','credits'),('59.1','warp'),('69.0','flower'),('98.5','flight'),('118.1','water'),('157.6','temple')]
 def rgb(f,p):return (p.reshape(256,3).astype(np.int32)*255//63)[f]
 def best(start):
-    g='/tmp/ig_'+start;j='/tmp/ip_'+start
+    g=os.path.expanduser('~/tmp/claude/ig_')+start;j=os.path.expanduser('~/tmp/claude/ip_')+start
     G=np.load(g+'/frames.npy');GP=np.load(g+'/pals.npy');GM=json.load(open(g+'/meta.json'))
     JM=json.load(open(j+'/meta.json'));n=len(JM);J=np.fromfile(j+'/frames.u8','u1').reshape(n,200,320);JP=np.fromfile(j+'/pals.u8','u1').reshape(n,768)
     jt={m['tick']:i for i,m in enumerate(JM)}
