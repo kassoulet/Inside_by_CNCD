@@ -44,8 +44,7 @@ const f32 = Math.fround;
 const PITCH_DEG = [-100, -70, -130, -80, -120, -90, -100, -110, -80];      // [0x103918]
 const SHAPES = ['kukka1', 'kukka1-2', 'kukka1-3', 'kukka1-4', 'kukka1-5', 'kukka1-6', 'kukka1-7', 'kukka1-8', 'kukka2', 'kukka2-2'];
 const SPEED = f32(0.02);   // [0x1038f4..] float table
-const FRAME_TICKS = 10;      // script events are polled by the main loop once per frame (10 ticks): an event takes effect at the next frame boundary
-const LAG = 15;            // display latency in ticks: the golden capture shows the A state of 15 ticks earlier (exact minimum, +-1 tick doubles the error)
+const LAG = 1;             // the picture on screen was drawn one picture earlier
 
 export default function make(dat) {
   const pal = dat.pal('flower/jeesus.pal');
@@ -71,11 +70,14 @@ export default function make(dat) {
   const fresh = () => ({ n: 0, ctr: 0, f: 0, phase: 0, spin: 0, idx: 0, open: 1, ev: 0, past: [] });   // past: [shape, final phase] of the shapes shown before
   let cps = [fresh()], evSig = '';
   const cur = fresh();
-  function stepA(s, evs) {
+  function fire(s, evs) {                            // script events up to now
     while (s.ev < evs.length && evs[s.ev].tick <= s.n) {
       const e = evs[s.ev++];
       if (e.fn === '0x25358') { s.past = [...s.past, [s.idx, s.phase]]; s.phase = 0; s.open = 1; s.spin = 0; s.idx = (s.idx + 1) % 9; } else if (e.fn === '0x253f0') s.open = 0;
     }
+  }
+  function stepA(s, evs) {
+    fire(s, evs);
     s.n++; s.ctr++;
     if (s.open === 1) s.phase = f32(s.phase + SPEED);
     s.f = f32(s.f + 0.15);
@@ -88,6 +90,7 @@ export default function make(dat) {
     let k = Math.min(Math.floor(n / 256), cps.length - 1); Object.assign(cur, cps[k]);
     if (cur.n > n) Object.assign(cur, fresh());
     while (cur.n < n) { stepA(cur, evs); if (cur.n % 256 === 0 && cps.length === cur.n / 256) cps.push({ ...cur }); }
+    fire(cur, evs);                                  // the frame function runs right after the script poll (it waits for the page flip)
     return cur;
   }
   const cv = new Float64Array(6);
@@ -97,9 +100,9 @@ export default function make(dat) {
     render(fb, tick, rt) {
       if (tick <= LAG) { fb.fill(0); return; }          // nothing has been drawn yet (the first frame appears LAG ticks after the start)
       const raw = rt && rt.events;
-      if (raw !== evsRef) {                              // script events 0x25358 / 0x253f0, quantised to the 10 tick frame loop
+      if (raw !== evsRef) {                              // script events 0x25358 / 0x253f0
         evsRef = raw;
-        evs = (raw || []).filter(e => e.fn === '0x25358' || e.fn === '0x253f0').map(e => ({ fn: e.fn, tick: Math.ceil(e.tick / FRAME_TICKS) * FRAME_TICKS })).sort((a, b) => a.tick - b.tick);
+        evs = (raw || []).filter(e => e.fn === '0x25358' || e.fn === '0x253f0');
       }
       const s = stateAt(tick - LAG, evs);
       // tunnel face window (A: faces idx+348 appear, face idx disappears, idx = trunc(ctr*0.75), frozen once idx+348 >= nf)

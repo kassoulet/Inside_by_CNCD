@@ -26,7 +26,7 @@ function pal2lut(p) { for (let i = 0; i < 256; i++) { const r = p[i * 3], gg = p
 function draw(tick, force) {
   const st = tl.at(tick);
   if (st.seg && scenes[st.seg.id]) {
-    try { scenes[st.seg.id].render(fb, st.sceneTick, { events: st.seg.events, seg: st.seg, tick: Math.floor(tick * tl.spd(st.seg)), spd: tl.spd(st.seg), step: tl.step(st.seg), dat }); }
+    try { scenes[st.seg.id].render(fb, st.sceneTick, tl.rt(tick, st.seg)); }
     catch (e) { if (!errShown[st.seg.id]) { errShown[st.seg.id] = 1; console.error(e); $('status').textContent = 'scene ' + st.seg.id + ' error: ' + e.message; } }
   } else fb.fill(0);
   if (st.ended) fb.fill(0);
@@ -45,7 +45,7 @@ async function init() {
   const [times, table] = await Promise.all([fetch('assets/music_times.json').then(r => r.json()), fetch('assets/script_table.json').then(r => r.json())]);
   tl = new Timeline(times.times, table, scenes);
   tl.setSpeed(speed);
-  { const sp = $('speed'); for (const v of SPEEDS) { const o = document.createElement('option'); o.value = v; o.textContent = (v === 1 ? 'speed 1.00 (emulated 285.7 ticks/s)' : 'speed ' + v.toFixed(2)); sp.appendChild(o); } sp.value = SPEEDS.includes(speed) ? speed : 0.25;
+  { const sp = $('speed'); for (const v of SPEEDS) { const o = document.createElement('option'); o.value = v; o.textContent = 'speed ' + v.toFixed(2) + (v === 0.25 ? ' (original)' : ''); sp.appendChild(o); } sp.value = SPEEDS.includes(speed) ? speed : 0.25;
     sp.onchange = () => { speed = +sp.value; try { localStorage.setItem('inside-speed3', speed); } catch (e) {} tl.setSpeed(speed); lastTick = -1; draw(pictureTick(nowT()), true); sp.blur(); }; }
   T_END = tl.endTick / TICK_HZ;
   $('tend').textContent = fmt(T_END);

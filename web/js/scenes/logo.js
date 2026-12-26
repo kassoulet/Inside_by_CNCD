@@ -1,13 +1,13 @@
 // Scene 'logo' (0x1f164 start, 0x1ee30 = per tick callback A, 0x1ef1c = per frame function B, init 0x1ef9c).  See re/notes_logo.md.
 //  - 3D: obuke.sro (130 vertices, 256 faces: a big spiky star, the camera sits INSIDE it at (0,0,100)) textured with the twirl texture twlogo.raw and lit by one
-//    point light at the origin; the object spins: callback A multiplies its matrix by a constant small rotation once per 285.7 Hz tick.
+//    point light at the origin; the object spins: callback A multiplies its matrix by a constant small rotation once per refresh.
 //  - 2D: 'logo mask' (inmask.raw 253x147, shade-table blit through inmask.shd) at (31,9), and after script event 0x1ef10 (4:32) the logo text inside.raw 249x139 at (34,13).
 import { Scene, Node, Mesh, Light, Material, Sprite, parseSRO, mat3 } from '../engine3d.js';
 
 const f64 = (hi, lo) => { const d = new DataView(new ArrayBuffer(8)); d.setUint32(0, lo, true); d.setUint32(4, hi, true); return d.getFloat64(0, true); };
-// the three angles pushed at 0x1efb9..0x1efd2 for 0x305f4(0x106018): rotation about X, Y, Z per tick
-// the picture on screen at tick T was rendered by the frame function one frame (FRAME_TICKS = 10 ticks in the golden captures) earlier
-const LAG = 10;
+// the three angles pushed at 0x1efb9..0x1efd2 for 0x305f4(0x106018): rotation about X, Y, Z per refresh
+// the picture on screen was drawn one picture earlier
+const LAG = 1;
 const ANG = [f64(0xbf847ae1, 0x47ae147b), f64(0x3f816872, 0xb020c49c), f64(0x3f894855, 0xda272863)];
 
 export default function make(dat) {
@@ -31,11 +31,12 @@ export default function make(dat) {
   return {
     id: 'logo', palette: pal, scene, mesh, matrixAt,
     render(fb, tick, rt) {
+      if (tick <= LAG) { fb.fill(0); return; }
       mesh.setMatrix(matrixAt(Math.max(0, tick - LAG)));
       scene.clear(fb, 0); scene.render(fb);
       mask.draw(fb, 31, 9);
       const ev = rt && rt.events && rt.events.find(e => e.fn === '0x1ef10');
-      if (ev && tick >= ev.tick) text.draw(fb, 34, 13);
+      if (ev && tick - LAG > ev.tick) text.draw(fb, 34, 13);
     },
   };
 }

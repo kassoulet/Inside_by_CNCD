@@ -5,7 +5,7 @@ import { loadScenes, fnv } from './portlib.mjs';
 import { PICTURE_TICKS, TICK_HZ } from '../web/js/script.js';
 const jumps = +(process.argv[2] || 300), fb = new Uint8Array(64000);
 const player = () => { const p = loadScenes(); p.tl.setSpeed(0.25); return p; };
-const show = ({ tl, scenes }, k) => { const st = tl.at(k), sg = st.seg; if (sg) scenes[sg.id].render(fb, st.sceneTick, { events: sg.events, seg: sg, tick: Math.floor(k * tl.spd(sg)), spd: tl.spd(sg), step: tl.step(sg) }); else fb.fill(0); return fnv(fb) + Buffer.from(st.pal).toString('latin1'); };
+const show = ({ tl, scenes }, k) => { const st = tl.at(k), sg = st.seg; if (sg) scenes[sg.id].render(fb, st.sceneTick, tl.rt(k, sg)); else fb.fill(0); return fnv(fb) + Buffer.from(st.pal).toString('latin1'); };
 const p = player(), N = Math.floor((p.tl.endTick - 1) / PICTURE_TICKS), H = [], segs = p.tl.segs;
 for (const s of segs) { const a = Math.ceil(s.start / PICTURE_TICKS) + 1, b = Math.min(N, Math.floor(s.end / PICTURE_TICKS)); let diff = 0, same = 0, worst = 0; const t0 = performance.now();
   for (let j = H.length; j <= b; j++) { const t = performance.now(); H.push(show(p, j * PICTURE_TICKS)); worst = Math.max(worst, performance.now() - t); if (j > a) H[j].slice(0, 8) !== H[j - 1].slice(0, 8) ? diff++ : same++; }

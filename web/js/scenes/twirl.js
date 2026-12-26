@@ -1,4 +1,4 @@
-// Scene 'twirl' (147.6 s..157.5 s).  Port of 0x26678 (start), 0x2620c (A: phase accumulators, per ISR tick), 0x26264 (B: per frame),
+// Scene 'twirl' (147.6 s..157.5 s).  Port of 0x26678 (start), 0x2620c (A: phase accumulators, per refresh), 0x26264 (B: per frame),
 // 0x265a4 (256-entry wobble table W), 0x2654c (per-pixel lookup), 0x2629c+0x26408 (polar 'twirl table' T, built once at load), 0x26098 (variant event).
 // out[p] = tex[0x8000 + int16(T1[p] + W[T0[p]])]   (T0 = radius byte, T1 = (radius<<8)+angle byte, i.e. a texture offset around the middle of the 64K texture)
 const f = Math.fround;
@@ -22,22 +22,19 @@ export default function make(dat) {
   let T = null; const W = new Int16Array(256);
   let st = null; // accumulator simulation (monotonic cache)
   const mkst = () => ({ tick: 0, a58: 0, a2c: 0, a50: 0, a34: 0, k: 0 });
-  // 0x26098 fires at 149.526 s, then (table order!) 30:48 = 151.372 s and the 30:12 entry (already due) in the same frame, then 155.372 s; relative to 147.603 s.
-  // The script runs once per main-loop iteration (FRAME_TICKS=10 ticks) and the picture shown lags the clock by one frame: quantise like the original (checked vs golden).
-  const PALD = 0, R = 10000 / 35, S0 = Math.ceil(147.603 * R - 1e-9), LAG = 10;
-  const EV = [149.526, 151.372, 151.372, 155.372].map(x => 10 * Math.ceil((Math.ceil(x * R - 1e-9) - S0 + 3) / 10) - 10);
+  // 0x26098 fires at 149.526 s, then (table order!) 30:48 = 151.372 s and the 30:12 entry (already due) in the same poll, then 155.372 s
+  const LAG = 1;   // the picture on screen was drawn one picture earlier
   return {
     id: 'twirl', palette,
-    // 0x26098 sets the palette in the same call as its flash, i.e. at the script entry itself (exact tick, not the 10-tick frame grid EV that only drives the picture)
-    basePalette(t, seg) { let k = 0; for (const e of seg.events) if (e.fn === '0x26098' && e.tick < t) k++; return k ? pals[k % 5] : palette; },
+    // 0x26098 sets the palette in the same call as its flash, i.e. at the script entry itself
+    basePalette(t, seg) { let k = 0; for (const e of seg.events) if (e.fn === '0x26098' && e.tick <= t) k++; return k ? pals[k % 5] : palette; },
     render(fb, t, o) {
-      // t is in scene ticks = real ticks * speed: the picture events and the display lag are real-tick quantities, scale them too (else the texture switches 1/speed later than the palette)
-      const sp = (o && o.spd) || 1; t = Math.max(0, t - LAG * sp);
+      const sp = o.spd; t -= LAG; if (t < 1) { fb.fill(0); return; }
       if (!T) T = buildT();
-      const ev = sp === 1 ? EV : EV.map(x => x * sp);
+      const ev = o.events.filter(e => e.fn === '0x26098').map(e => e.tick);
       if (!st || t < st.tick || st.sp !== sp) { st = mkst(); st.sp = sp; }
       let par = SETS[(1 + st.k) % 5];
-      while (st.tick < t) { // A: once per ISR tick
+      while (st.tick < t) { // A: once per refresh
         while (st.k < ev.length && ev[st.k] <= st.tick) { st.k++; par = SETS[(1 + st.k) % 5]; }
         st.a58 = f(st.a58 + par[3]); st.a2c = f(st.a2c + par[4]); st.a50 = f(st.a50 + par[1]); st.a34 = f(st.a34 + par[5]); st.tick++;
       }

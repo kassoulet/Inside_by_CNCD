@@ -137,10 +137,12 @@ def tick_at(addr,pre=None,n=lambda:1):
     def h():
         if resume[0]==addr: resume[0]=None; return
         if pre: pre()
-        isr(n())
+        k=n()
+        if k: isr(k)
     at(addr,h)
 def isr(n=1):
-    nticks[0]+=n; resume[0]=ireg('EIP'); wr(STUB+2,struct.pack('<I',n))
+    nticks[0]+=n; resume[0]=ireg('EIP')
+    if rd32(STUB+2)!=n: wr(STUB+2,struct.pack('<I',n)); mu.ctl_remove_cache(STUB,STUB+32)   # (else the translated stub keeps its old count)
     esp=ireg('ESP')-4; wr32(esp,ireg('EIP')); w('ESP',esp); mu.reg_write(UC_X86_REG_EIP,STUB)
 def start(count=0):
     mu.reg_write(UC_X86_REG_ESP,0x19b6a0); mu.reg_write(UC_X86_REG_FPCW,0x37f)

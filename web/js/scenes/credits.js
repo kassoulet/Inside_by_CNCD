@@ -9,9 +9,7 @@ import { PATH_B64 } from '../creditsdata.js';
 const fr = Math.fround, trunc = Math.trunc;
 const D = (hi, lo) => { const d = new DataView(new ArrayBuffer(8)); d.setUint32(0, lo >>> 0, true); d.setUint32(4, hi >>> 0, true); return d.getFloat64(0, true); };
 const SPIN = [D(0x3f847ae1, 0x47ae147b), D(0x3f81c432, 0xca57a787), D(0x3f8930be, 0x0ded288d)];   // 0x220a... pushed doubles: ball rotation per tick (x,y,z)
-// the screen shows what the frame function rendered one frame earlier, and the golden run's counters ([0x1058c8]) start 20 ticks after the music clock the script uses (catch-up at the first
-// main-loop iteration): LAG = 10 + 20, calibrated against the golden run (pixel exact with it).
-const LAG = 30;
+const LAG = 1;   // the picture on screen was drawn one picture earlier
 
 let PATH = null;                       // Int32Array/Float32Array views of the 1024x27 table
 function path() {
@@ -19,8 +17,6 @@ function path() {
   const s = atob(PATH_B64), u8 = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
   return PATH = { i: new Int32Array(u8.buffer), f: new Float32Array(u8.buffer) };
 }
-// the script runs once per main-loop iteration (here: 10 ticks, golden K=10) after the frame function: handler effects are seen from the next iteration
-const q = (t) => Math.floor(t / 10) * 10;
 const mod = (a, n) => ((a % n) + n) % n;
 
 export default function make(dat) {
@@ -55,7 +51,7 @@ export default function make(dat) {
   const names = [S(1, 173, 75), S(7, 129, 75), S(2, 146, 75), S(8, 154, 70), S(3, 318, 82)];       // [0x1073c0 + 4*i], i = 0..4 (i=5: kredu6, hidden by the 'cmp [0x107438],5')
   
 
-  // ---- callback A (0x21f30), once per tick: path position, roll, two smoothed path followers, ball spin
+  // ---- callback A (0x21f30), once per refresh: path position, roll, two smoothed path followers, ball spin
   let E = 1e9;                         // tick at which handler 0x21f10 set [0x107430]=1 (ball on, c850 starts to decrease)
   const R = mat3.euler(SPIN[0], SPIN[1], SPIN[2]);
   const lerpP = (j, fs, out, o) => {   // path point j, j+1 lerp with float32 fraction: x_j*(1-fs) + x_{j+1}*fs
@@ -117,17 +113,17 @@ export default function make(dat) {
   }
 
   return {
-    id: 'credits', scriptQuant: 10, scriptLag: 10, palette: pal, scene, tube, ball, cam, frame,
+    id: 'credits', palette: pal, scene, tube, ball, cam, frame,
     render(fb, tick, rt) {
       const evs = (rt && rt.events) || [];
-      const e = evs.find(x => x.fn === '0x21f10'); if (e) E = q(e.tick);
+      const e = evs.find(x => x.fn === '0x21f10'); if (e) E = e.tick;
       const T = Math.max(0, tick - LAG);
-      if (T < 10) { fb.fill(0); return; }       // first frame function call at scene tick 10 (the golden run shows 2 odd start-up frames here: stale/half-drawn page buffers)
+      if (T < 1) { fb.fill(0); return; }
       frame(T);
       const on = T > E; if (on) ball.flags &= ~FLAG.DISABLED; else ball.flags |= FLAG.DISABLED;
       scene.clear(fb, 0); scene.render(fb);
       if (!on) wmask.draw(fb, 0, 0);
-      let c = -1; for (const x of evs) if (x.fn === '0x21f1c' && q(x.tick) < T) c++;
+      let c = -1; for (const x of evs) if (x.fn === '0x21f1c' && x.tick < T) c++;
       if (c >= 0 && c < 5) names[c].draw(fb, 0, 117);
     },
   };
