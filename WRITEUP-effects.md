@@ -123,7 +123,7 @@ white and inverted flashes and switch to the next shape. The camera follows a **
 A **heightfield landscape** with **fog**: a 128x128 height table (sum of sin/cos terms, smoothed and mirrored; each cell `{height, shade}`) is rendered as a 19x19-vertex window
 (648 faces) following the camera, centred on the camera cell; texture coordinates `u = ((gx%18)+c)*8192/36` so the 512x512 `map.raw` tiles with a period of 18 cells without popping. Per-pixel
 `fog[fl][shd[sl][tex]]` is three chained table lookups (asm 1). **Cell shade from the slope**: `cos(atan(dh*k)+c)` computed with *one* `fpatan` (`atan2(y,1)`). **Three env-mapped
-ships** (`ship.sro`: **200 vertices, 399 faces**; river picture as environment) fly a formation steered by sines of the tick counter from a rand() start (in the player still at a quarter of the original's steering speed, see the README); the camera follows with its own jitter. The **sun** (`sun.raw`, 128x128,
+ships** (`ship.sro`: **200 vertices, 399 faces**; river picture as environment) fly a formation steered by sines of the tick counter from a rand() start; the camera follows with its own jitter. The **sun** (`sun.raw`, 128x128,
 keyed on the sky colour) and **8 lens flares** (lens1..5.raw: 74x63, 52x43, 31x23, 12x11, 4x4, plus the additive `flare.shd`) are placed along the line from the screen centre through the
 sun, `C + k(S-C)` with k = 0, -0.2, 0.5, 0.3, -1.3, -0.9, -0.47, -2.0, only when the sun is within the screen +-12 px. *Approximate*: the ships' env normals, the exact span rounding.
 

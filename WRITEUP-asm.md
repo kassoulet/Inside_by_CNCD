@@ -281,4 +281,4 @@ all the same routine with different targets. `web/js/fade.js` matches the emulat
 1c759: jne 0x1c7b8                 ; 1, 2, 3: done
 1c76e: call 0x1c540                ; 4th: palette step, page flip, the scene's per-tick callback
 ```
-So the music gets its 285.7 polls per second while the palette, the picture and the scene callback run once per refresh. The first captures for this port ran them on every interrupt, so its flashes were 4 times too short and everything computed from the counters 4 times too slow; both were corrected against runs with the counter (the flight scene's steering still has the old speed, see the README).
+So the music gets its 285.7 polls per second while the palette, the picture and the scene callback run once per refresh. The first captures for this port ran them on every interrupt, so its flashes were 4 times too short and everything computed from the counters 4 times too slow; both were corrected against runs with the counter.

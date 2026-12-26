@@ -97,20 +97,23 @@ const PI2 = 1.5707963268;                                      // the original's
 const DT = 17.06666666666667;                                 // [0x1037ec] (tick length measured by the original at start-up)
 // Start state, DERIVED (re/notes_flight.md "Start state"): init 0x1e948 does srand(0x45eafc) (constant), then 0x1d8d0 / 0x1eb40 draw the ship and camera start from rand():
 // r1,r2 = rand()%15360 twice, ship i: x = r1 + rand()%5120, y = 2560 i, z = r2 - 2560 i; camera = ship0 + (rand()%2560, 0, rand()%2048) in (x, z) order below.
-// The rand state at the first A call (tick 1) is that seed advanced by the rand() calls of the other init/catch-up handlers up to the flight: 1055 in the reference run (golden.py 98.38, a run that
-// starts the demo there; the scene catch-up is deterministic). A run from t=0 reaches the flight with another count (per-frame rand callers: machine/frame-rate dependent).
-const SEED0 = 0x45eafc, CALLS = 1055;
+// The rand state at the first A call is that seed advanced by the rand() calls made before the flight. The count depends on the pictures drawn before it:
+// CALLS = the whole demo run from its start at one picture per refresh (golden.py 0 13070 DIR 1 --k=4 --gate); 1055 in the runs that start just before the flight.
+const SEED0 = 0x45eafc, CALLS = 78589, CALLS_SHORT_RUN = 1055;
+const randAfter = (n) => { let s = SEED0; for (let i = 0; i < n; i++) s = (Math.imul(s, 0x41c64e6d) + 0x3039) | 0; return s; };
 const INIT = (() => {
   let s = SEED0; const r = () => { s = (Math.imul(s, 0x41c64e6d) + 0x3039) | 0; return (s >>> 16) & 0x7fff; };
   const r1 = r() % 15360, r2 = r() % 15360, x = [0, 1, 2].map(() => r1 + r() % 5120);
   const cx = r() % 2048, cz = r() % 2560; r(); r();   // 0x1eb6a: %0x800, 0x1eb8b: %0xa00, then 2 more draws (0x1ebcd/0x1ebee: second object 0x105fe0, unused here)
-  for (let i = 9; i < CALLS; i++) r();
-  return { rand: s, ships: x.map((px, i) => [px, 2560 * i, r2 - 2560 * i]), cam: [x[0] + cz, 0, r2 + cx] };
+  return { ships: x.map((px, i) => [px, 2560 * i, r2 - 2560 * i]), cam: [x[0] + cz, 0, r2 + cx] };
 })();
 
 export class FlightSim {
-  constructor() {
-    this.rand = INIT.rand | 0; this.tick = 0;
+  /** counterStep: advance of the tick counter per A call; callsPerPicture: A calls per drawn picture. The interrupt runs A on one call in four, once per refresh: 4 and 1.
+   *  The old captures ran A on every interrupt and drew every tenth: 1 and 10 (selfCheck only). */
+  constructor({ counterStep = 4, callsPerPicture = 1, randCalls = CALLS } = {}) {
+    this.counterStep = counterStep; this.callsPerPicture = callsPerPicture;
+    this.rand = randAfter(randCalls); this.tick = 0;
     this.sp = INIT.ships.map(p => Float64Array.from(p)); this.sm = [0, 1, 2].map(() => Float64Array.of(1, 0, 0, 0, 1, 0, 0, 0, 1));
     this.cp = Float64Array.from(INIT.cam); this.cm = Float64Array.of(1, 0, 0, 0, 1, 0, 0, 0, 1);
     this.frames = [];                                          // frames[j] = record of the j-th B call (Float64Array(48): camera, ship0..2 x [int pos3, matrix9])
@@ -128,7 +131,7 @@ function rot(M, p, q, a, mode) {
 }
 const FR = Math.fround;
 function shipStep(S, i, d) {
-  const sp = S.sp[i], M = S.sm[i], T = S.tick, d8 = d;
+  const sp = S.sp[i], M = S.sm[i], T = S.counterStep * S.tick, d8 = d;
   sp[0] += d8 * M[2]; sp[1] += d8 * M[5]; sp[2] += d8 * M[8];
   const Ta = T * 0.12, tr = Math.trunc;
   const n1 = tr((Ta + i * 30.6) * 1.1);
@@ -172,11 +175,11 @@ function push(S) {
   }
 }
 const DS = [FR(DT * 0.4), FR(DT * 0.3), FR(DT * 0.2)], DC = FR(DT * 0.3);
-/** state of the j-th B call (j = 0, 1, ...): 10 ticks of A, then B converts doubles to node ints (the record), then pushes the camera. record = Float64Array(48): camera, ship0..2 x [pos3 ints, matrix9] */
+/** state of the j-th B call (j = 0, 1, ...): the A calls of one picture, then B converts doubles to node ints (the record), then pushes the camera. record = Float64Array(48): camera, ship0..2 x [pos3 ints, matrix9] */
 FlightSim.prototype.frame = function (j) {
   if (j < 0) j = 0;
   while (this.frames.length <= j) {
-    for (let t = 0; t < 10; t++) { this.tick++; for (let i = 0; i < 3; i++) shipStep(this, i, DS[i]); camStep(this, DC); if (this.onA) this.onA(this); }
+    for (let t = 0; t < this.callsPerPicture; t++) { this.tick++; for (let i = 0; i < 3; i++) shipStep(this, i, DS[i]); camStep(this, DC); if (this.onA) this.onA(this); }
     const r = new Float64Array(48), put = (o, p, M) => { for (let k = 0; k < 3; k++) r[o + k] = Math.trunc(p[k]) + 0; r.set(M, o + 3); };
     put(0, this.cp, this.cm); for (let i = 0; i < 3; i++) put(12 * (i + 1), this.sp[i], this.sm[i]);
     this.frames.push(r); if (this.onB) this.onB(this, this.frames.length - 1);
@@ -185,9 +188,9 @@ FlightSim.prototype.frame = function (j) {
   return this.frames[j];
 };
 
-/** number of node int positions (camera, ship0..2) that differ from the original's recording (flightdata.js CHECK, frames 0, 25, ...): must be 0 */
+/** number of node int positions (camera, ship0..2) that differ from the original's recording (flightdata.js CHECK, frames 0, 25, ...; a run with the old captures' timing): must be 0 */
 export function selfCheck() {
-  const s = new FlightSim(); let bad = 0;
+  const s = new FlightSim({ counterStep: 1, callsPerPicture: 10, randCalls: CALLS_SHORT_RUN }); let bad = 0;
   CHECK.forEach((v, n) => { const f = n / 12 | 0, r = s.frame(f * 25), c = (n % 12 / 3 | 0) * 12 + n % 3; if (r[c] !== v) bad++; });
   return bad;
 }

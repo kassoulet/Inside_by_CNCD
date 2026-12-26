@@ -3,10 +3,10 @@
 // the camera/ship nodes (int positions + double matrices) come from FlightSim (flightlib.js): the original's rand()-driven ship/camera simulation re-derived (0x1ddbc, 0x1e0f8, 0x1e638), stepped from the scene start.
 import { Node, Mesh, Material, FLAG, MODE, parseSRO } from '../engine3d.js';
 import { makeTerrain, fillTerrain, FlightScene, SpriteNode, FlightSim } from '../flightlib.js';
-const NF = 563;                       // frames of the scene (5630 ticks)
+const NF = 1408;                       // pictures of the scene, one per refresh
 const sim = new FlightSim(), rec = (i) => sim.frame(i);   // record i = state at the render of B call i (stepped lazily from the start, cached: seek = lookup / replay)
-const FT = 10;                        // ticks per rendered frame of the path table (original frame function = 10 ticks at the reference speed)
-const LAG = 3.1 + (globalThis.__FDF || 0);   // exact: golden frame g (sceneTick 10g+11) shows the render of B call g-2
+const FT = 1;                          // scene ticks per record: the ships and the camera take one step per refresh
+const LAG = 2;                         // the picture on screen at scene tick g is the render of B call g-2
 const tmp = new Float64Array(48);
 function state(tick) {                // record i = state at the render of B call i; between records linear interpolation (exact at the records)
   let x = (tick - FT * LAG) / FT; x = x < 0 ? 0 : x > NF - 1 ? NF - 1 : x;
@@ -35,7 +35,7 @@ export default function make(dat) {
   return {
     id: 'flight', palette: pal, startFade: 0x3c, scene,
     render(fb, tick, rt) {
-      if (tick < 10 * LAG) { fb.fill(0); return; }   // the first two displayed frames precede the first render of B (display lag): the original's screen is still black (index 0)
+      if (tick < LAG) { fb.fill(0); return; }   // the first two displayed frames precede the first render of B (display lag): the original's screen is still black (index 0)
       const p = state(tick);
       fb.fill(221);
       // sun node = ship 0 + (-143360, -20480 absolute, 0); flares (same position) are shown only when the sun is within the screen +-12 px (0x1e4d0)

@@ -466,16 +466,15 @@ lookups (asm 1). <strong>Cell shade from the slope</strong>:
 <code>fpatan</code> (<code>atan2(y,1)</code>). <strong>Three env-mapped
 ships</strong> (<code>ship.sro</code>: <strong>200 vertices, 399
 faces</strong>; river picture as environment) fly a formation steered by
-sines of the tick counter from a rand() start (in the player still at a
-quarter of the original's steering speed, see the README); the camera
-follows with its own jitter. The <strong>sun</strong>
-(<code>sun.raw</code>, 128x128, keyed on the sky colour) and <strong>8
-lens flares</strong> (lens1..5.raw: 74x63, 52x43, 31x23, 12x11, 4x4,
-plus the additive <code>flare.shd</code>) are placed along the line from
-the screen centre through the sun, <code>C + k(S-C)</code> with k = 0,
--0.2, 0.5, 0.3, -1.3, -0.9, -0.47, -2.0, only when the sun is within the
-screen +-12 px. <em>Approximate</em>: the ships' env normals, the exact
-span rounding.</p>
+sines of the tick counter from a rand() start; the camera follows with
+its own jitter. The <strong>sun</strong> (<code>sun.raw</code>, 128x128,
+keyed on the sky colour) and <strong>8 lens flares</strong>
+(lens1..5.raw: 74x63, 52x43, 31x23, 12x11, 4x4, plus the additive
+<code>flare.shd</code>) are placed along the line from the screen centre
+through the sun, <code>C + k(S-C)</code> with k = 0, -0.2, 0.5, 0.3,
+-1.3, -0.9, -0.47, -2.0, only when the sun is within the screen +-12 px.
+<em>Approximate</em>: the ships' env normals, the exact span
+rounding.</p>
 <h3 id="46-water-118---1366-s">4.6 Water (118 - 136.6 s)</h3>
 <ul>
 <li>a 320x200 picture (<code>water.raw</code>) seen through <strong>a
