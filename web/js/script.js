@@ -8,6 +8,9 @@
 import { Fade } from './fade.js';
 export const TICK_HZ = 10000 / 35;
 export const FRAME_TICKS = 10;
+// The player draws one picture per refresh of the original's 70 Hz mode 13h screen = every 4 tick interrupts (71.4 pictures per second of music, the original's own calibration figure).
+export const PICTURE_TICKS = 4;
+export const pictureTick = (t) => Math.floor(t * TICK_HZ / PICTURE_TICKS + 1e-6) * PICTURE_TICKS;
 // handler address -> meaning (see WRITEUP-effects.md for how each was identified)
 export const OPS = { '0x1c498': 'white', '0x1c454': 'invert', '0x1c438': 'black', '0x1c228': 'nop' };
 // scene start handlers (set the per-frame callbacks [0x1058b4]/[0x105888] via 0x1caf4/0x1cb04) -> scene id
@@ -47,6 +50,8 @@ export class Timeline {
   /** in-scene animation speed factor (1 = the emulated original's 285.7 ticks per music second; scene changes, flashes and fades stay on the music rows) */
   /** speed of a scene: one value for all (a DOSBox-X run with cycles=fixed 90000 fits 0.25 in logo, credits, flower and water; water/tunnel2 were briefly doubled, the fit says no) */
   spd(sg) { return (this.speed || 1) * (sg && sg.id === 'water' ? 4 : sg && sg.id === 'intro' ? 2 : 1); }   // intro: twice faster (user request); water: 4x = sceneTick = k at the default 0.25, i.e. the golden run's 10 ticks/frame (28.6 fps ripples/fish, 0.84 turn/s spiral); the old 2x gave 14 fps
+  /** scene ticks per picture (rt.step): 1 at the default speed for most scenes, 2 for the intro, 4 for the water */
+  step(sg) { return Math.max(1, Math.round(PICTURE_TICKS * this.spd(sg))); }
   setSpeed(v) { this.speed = v; this._sc = new Map(); this.reset(); }
   _scaled(sg) { const s = this.spd(sg); if (s === 1) return sg; let o = this._sc && this._sc.get(sg); if (!o) { o = Object.assign({}, sg, { events: sg.events.map(e => Object.assign({}, e, { tick: e.tick * s })) }); (this._sc = this._sc || new Map()).set(sg, o); } return o; }
   reset() { this.k = -1; this.ei = 0; this.seg = -1; this.lastBase = null; this.fade = new Fade(); this.ckpt = []; this.pend = null; this._boot(); }

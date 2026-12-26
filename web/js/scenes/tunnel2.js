@@ -7,14 +7,14 @@ import { CScene, Billboard } from '../engine3d_credits.js';
 import { Stepper } from '../engine.js';
 
 const trunc = Math.trunc;
-const LAG = 20;            // = 10 (display delay of the page flip) + 10 (phase of the golden run: golden.py 157.451 starts the scene counters 10 ticks later); see notes
-const C4OFF = 10;          // golden run: [0x1058c4] (global tick) = [0x1058c8] (scene tick) + 10.  (a real run would pass rt.tick; only a phase of the sinusoids)
+// One picture every `step` scene ticks (rt.step; the player: 1 = one picture per refresh at the default speed, the golden captures: their K, 10 by default).
+// Display lag = 2 pictures = 1 (page flip) + 1 (phase of golden.py 157.451: its scene counters start one frame later); the global tick [0x1058c4] = scene tick [0x1058c8] + step there.
+const LAG_PICTURES = 2, GOLDEN_STEP = 10;
 // flare positions (rand() at init 0x1fda8..: x = rand()%1000-500, y = rand()%300+70, z = rand()%1000-500; dumped from the emulator, table 0x106c78 doubles)
 const FLARES = [[-267, 188, -335], [-203, 345, -25], [-491, 342, -204], [-223, 138, 160], [-478, 86, -423], [-170, 228, -114], [-480, 152, -137], [-260, 196, -250], [-45, 134, 469], [-83, 118, -374]];
 const PI2 = 1.5707963268, DEG = 0.01745329252;
 
 export default function make(dat, opt = {}) {
-  const c4off = opt.c4off ?? C4OFF;
   const pal = dat.pal('temple/temple.pal');
   const tex = dat.get('temple/temple.raw'), tint = dat.get('temple/temple.int'), fshd = dat.get('temple/flare.shd');
   const mat1 = new Material({ tex, shade: tint, ubits: 8, vbits: 8 });                                       // [0x106ebc]
@@ -50,8 +50,8 @@ export default function make(dat, opt = {}) {
     (s) => ({ mp: Float64Array.from(s.mp), mc: Float64Array.from(s.mc) }), 128);
 
   const m3 = new Float64Array(9), m4 = new Float64Array(9);
-  function frame(T) {
-    const s = stepper.at(T), c4 = T + c4off;
+  function frame(T, step = GOLDEN_STEP) {
+    const s = stepper.at(T), c4 = T + (opt.c4off ?? step);
     // 0x1ff10 (the part after the per-flare loop): pipe orientations from c4
     const P = Math.sin(c4 * 0.00558659217877095) * 35.0 * DEG, Q = Math.cos(c4 * 0.00432152117545376) * 33.3 * DEG;
     mat3.euler(P + PI2, Q, 0, m3); mat3.euler(PI2 - P, -Q, 0, m4);
@@ -72,21 +72,22 @@ export default function make(dat, opt = {}) {
     light.range = trunc(Math.abs(Math.sin(c4 * 0.002168726957276079)) * 1000);
   }
 
-  // The frame function never clears the screen and the two page buffers alternate: frame k (scene tick 10k, golden K=10) is drawn over the picture of frame k-2.
-  // Pixels no triangle covers (cracks between faces, off-screen parts) therefore keep old content.  Emulated by replaying the frames with two buffers (checkpoints every 16 frames).
-  const frames = new Stepper(() => ({ b: [new Uint8Array(64000), new Uint8Array(64000)] }),
-    (s, n) => { const k = n + 1; frame(10 * k); scene.render(s.b[k & 1]); },
-    (s) => ({ b: [Uint8Array.from(s.b[0]), Uint8Array.from(s.b[1])] }), 16);
-  const half = new Uint8Array(64000);
+  // The frame function never clears the screen and the two page buffers alternate: picture k (scene tick step*k) is drawn over picture k-2.
+  // Pixels no triangle covers (cracks between faces, off-screen parts) therefore keep old content.  Emulated by replaying the pictures with two buffers.
+  // A jump does not replay from the start of the scene: started from any content, both buffers are the same after at most 27 pictures (measured from 48 starts, one picture per tick), so WARMUP pictures are enough.
+  const WARMUP = 64, page = [new Uint8Array(64000), new Uint8Array(64000)];
+  let shown = -1, shownStep = 0;
+  function pictureAt(k, step) {
+    if (step !== shownStep || k < shown || k > shown + WARMUP) { page[0].fill(0); page[1].fill(0); shown = Math.max(0, k - WARMUP); shownStep = step; }
+    while (shown < k) { shown++; frame(step * shown, step); scene.render(page[shown & 1]); }
+    return page[k & 1];
+  }
   return {
     id: 'tunnel2', palette: pal, scene, frame, startFlash: true, scriptLag: 10,
-    render(fb, tick) {
-      const k = Math.floor((tick - LAG) / 10);
+    render(fb, tick, rt) {
+      const step = (rt && rt.step) || GOLDEN_STEP, k = Math.floor(tick / step) - LAG_PICTURES;
       if (k < 1) { fb.fill(0); return; }
-      const base = frames.at(k).b[k & 1];
-      // ponytail: half-step frame at +5 ticks (twice the original emulated 10-tick frame rate); drawn over a copy of frame k so the stale-pixel look stays, k-grid frames stay bit exact
-      if ((tick - LAG) % 10 >= 5) { half.set(base); frame(10 * k + 5); scene.render(half); fb.set(half); return; }
-      fb.set(base);
+      fb.set(pictureAt(k, step));
     },
   };
 }

@@ -23,6 +23,9 @@ const POST = { st: [-0.07, -0.08, -0.06], f: [-0.3, -0.2, -0.4, -0.6, -0.7, -0.5
 const POS = { 1: [0, 44], 2: [0, 0], 3: [46, 53], 4: [94, 28] };   // measured against the golden frames (0x31df0 args: v3 = 320-w,200-h)
 const SPR = { 1: ['sprite1', 164, 156], 2: ['sprite2', 172, 200], 3: ['sprite9', 274, 147], 4: ['sprite4', 170, 168] };
 const FILE = { 1: 'nigga1', 2: 'nigga2', 3: 'nigga9', 4: 'nigga4' };
+// Camera drift, in 'frames' of 20 real ticks (the golden captures' rate).  The original moves the camera once per drawn frame, so at one picture per refresh it would drift 5 times faster and leave the room.
+// Our choice: the speed stays 30 units per 20 real ticks; the player moves it a fifth of that at every picture (fractional frame), the golden comparisons (one frame = 20 ticks) keep whole frames.
+const frames20 = (ticks, rt) => { const f = ticks / (FRAME_TICKS * (rt.spd || 1)); return rt.step < 10 ? f : Math.floor(f); };
 export default function make(dat) {
   const V = {}, B3 = {};
   function box3(v) {      // engine scene of variant v (3 or 4), built once
@@ -48,8 +51,8 @@ export default function make(dat) {
     const o = box3(v), T = rt.tick - LAG, d = o.d, c = Math.cos, sn = Math.sin, tr = Math.trunc;
     const e4 = v === 4 ? rt.events.find(e => e.fn === '0x21ba0') : null;
     o.box.setMatrix(o.matrixAt(Math.max(0, u - (e4 ? e4.tick : 0))));
-    const ev = rt.events.find(e => e.fn === '0x21f00'), nf = ev && u >= ev.tick ? Math.floor((u - ev.tick) / (FRAME_TICKS * (rt.spd || 1))) : 0;   // frames since the event (frames are real-time, u is in scene ticks: x spd; verified vs K=1 golden: no +1): y -= 30 per frame, and x -= 15 in variant 4 (0x20861..0x2088f)
-    o.cam.setPos(d.cam[0] - (v === 4 ? 15 * nf : 0), d.cam[1] - 30 * nf, d.cam[2]);
+    const ev = rt.events.find(e => e.fn === '0x21f00'), nf = ev && u >= ev.tick ? frames20(u - ev.tick, rt) : 0;   // frames since the event (frames are real-time, u is in scene ticks: x spd; verified vs K=1 golden: no +1): y -= 30 per frame, and x -= 15 in variant 4 (0x20861..0x2088f)
+    o.cam.setPos(d.cam[0] - (v === 4 ? Math.round(15 * nf) : 0), d.cam[1] - Math.round(30 * nf), d.cam[2]);
     o.light.peak = tr(400 * sn(T * 0.0033255736614566014) + 1200);
     if (v === 3) {
       o.quad.vx[1] = tr(2048 - 512 * c(T * 0.005537098560354375) * sn(T * 0.004805382027871216)); o.quad.vy[1] = tr(1024 * c(T * 0.0056625141562853904) * sn(T * 0.0061236987140232705));

@@ -74,3 +74,9 @@ The start flash (0x1c498 before 0x1c364) needs `scene.startFlash = true`, which 
 ```
 3. **The missing clear** (0x20424..0x20463 vs 0x227e6..0x227f7): no `call 0x2d27c`; the 8-instruction frame function is `scene.fb = draw buffer; update; render; flip`.  The black start (0x2061c memsets both buffers) is the only clear.
 4. **Sprite-like objects sorted with the meshes**: the flares are scene nodes whose per-frame handler (0x317d4) inserts a draw item with key = trunc(z)/16 into the same radix sorted list as the mesh faces, so a flare is occluded by nearer glass faces but additively lights the faces behind it (draw function 0x31dc8 = `dst = flare.shd[(texel<<8)|dst]`).
+
+## Picture rate (2026-12-26)
+`golden.py 157.451 1850 DIR 1 --k=1 --hash` (one picture per scene tick; 4.3 min) against `tools/ratecheck.mjs DIR tunnel2 1`: 1849/1850 identical, display lag 2 pictures and `c4 = scene tick + K` as at K=10; picture 693 has one pixel off ((79,181): 149, port 104).
+At K=10 673/723, the other 50 are after the stop handler (index frames differ, DAC black).
+At the default speed 0.25 one refresh (4 interrupts) is one scene tick, so the player draws the K=1 run. The earlier player drew the K=10 run plus a half step (14.3 pictures/s), with the lag of that run (20 scene ticks, 0.28 s at speed 0.25); it is now 2 scene ticks, so the scene starts 0.25 s earlier.
+Stale pixels die out: two replays started from different page contents (zeros / noise) agree after at most 27 pictures at K=1 (48 starts) and 7 at K=10 (18 starts); a jump therefore replays 64 pictures (302/302 jumps equal to playing), not the whole scene (that took 5.7 s).

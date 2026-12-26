@@ -63,17 +63,18 @@ export default function make(dat) {
   flower.parent = cam; flower.setPos(0, 0, 1500);
   scene.add(flower);
   const targets = SHAPES.map(n => new Mesh(parseSROAny(dat.get('flower/' + n + '.sro')), matF, 1));
+  const small = (idx) => targets[idx + 1].nv < flower.nv || targets[idx + 1].nf < flower.nf;
   const lws = loadLWS(new TextDecoder().decode(dat.get('flower/tunnel1.lws')), 3000);
   const NF = tunnel.nf, ff = tunnel.fflags;
 
   // ---- A (0x2540c) as a pure function of the tick: state after n ticks, replayed from checkpoints (ticks 1..n; script events applied before the tick that follows them)
-  const fresh = () => ({ n: 0, ctr: 0, f: 0, phase: 0, spin: 0, idx: 0, open: 1, ev: 0 });
+  const fresh = () => ({ n: 0, ctr: 0, f: 0, phase: 0, spin: 0, idx: 0, open: 1, ev: 0, past: [] });   // past: [shape, final phase] of the shapes shown before
   let cps = [fresh()], evSig = '';
   const cur = fresh();
   function stepA(s, evs) {
     while (s.ev < evs.length && evs[s.ev].tick <= s.n) {
       const e = evs[s.ev++];
-      if (e.fn === '0x25358') { s.phase = 0; s.open = 1; s.spin = 0; s.idx = (s.idx + 1) % 9; } else if (e.fn === '0x253f0') s.open = 0;
+      if (e.fn === '0x25358') { s.past = [...s.past, [s.idx, s.phase]]; s.phase = 0; s.open = 1; s.spin = 0; s.idx = (s.idx + 1) % 9; } else if (e.fn === '0x253f0') s.open = 0;
     }
     s.n++; s.ctr++;
     if (s.open === 1) s.phase = f32(s.phase + SPEED);
@@ -109,6 +110,8 @@ export default function make(dat) {
       // flower: open/close, rotation (pitch from the shape table, spin), morph target0 -> target idx+1
       if (s.open) flower.flags &= ~FLAG.DISABLED; else flower.flags |= FLAG.DISABLED;
       mat3.euler(f32(PITCH_DEG[s.idx]) * 0.01745329252, s.spin, 0, flower.mat);
+      // the last shapes have fewer vertices/faces than the flower mesh: the rest keeps the previous shape, so it is redone here (the picture then does not depend on what was drawn before a jump)
+      if (small(s.idx)) for (const [idx, phase] of s.past.slice(-2)) morphMesh(flower, targets[0], targets[idx + 1], f32(Math.abs(Math.sin(phase))));
       morphMesh(flower, targets[0], targets[s.idx + 1], f32(Math.abs(Math.sin(s.phase))));
       // camera (0x240d8)
       sampleCamera(lws, s.f, cv);
