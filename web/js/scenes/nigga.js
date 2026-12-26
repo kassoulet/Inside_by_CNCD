@@ -2,7 +2,10 @@
 // Variants 1/2 (warped 7x7 quad mesh, two textures combined through a 256x256 table, + sprite): engine mesh drawn by face function 0x33a82 (= MODE.LIGHTMAP), bit-exact against the emulator.
 // Variants 3/4 (original: textured+Gouraud-lit 'kuubio' room box, camera/light animation, shadow quad): APPROXIMATION, see notes.
 import { Scene, Node, Mesh, Light, Material, parseSRO, mat3, MODE } from '../engine3d.js';
-const R = 10000 / 35, LAG = 10, FRAME_TICKS = 20;   // the golden captures (K=10) render one nigga frame per 20 ticks (the frame-wait spin loop injects extra ISR ticks); the frame rate is machine bound, so this is a REAL-tick quantity (see render3: scaled by spd)
+import { TICK_HZ, PICTURE_TICKS } from '../script.js';
+// The scene tick is the original's callback A: once per refresh.  The frame function waits for the page flip (0x20fd6), so there is one drawn picture per refresh too, and the picture on screen was drawn one earlier.
+const LAG = 1;
+const refresh = (t) => Math.ceil(Math.ceil(t * TICK_HZ - 1e-9) / PICTURE_TICKS);           // refresh at which the script fires an entry of music time t
 const hexd = (h) => new DataView(Uint8Array.from(h.match(/../g).map(x => parseInt(x, 16))).buffer).getFloat64(0, true);
 // Variants 3/4 (0x20bf3..0x20f5c): the 'kuubio' room box (poksi.sro, 98 vertices, Gouraud + shade table through MODE.GOURAUD 0x30e5c), one point light and a 4 vertex shadow quad drawn through
 // a 16 level table (MODE.BLEND 0x3269c) with the engine ('Surrender'); everything below was read from the emulator (node/material dumps) and the code:
@@ -16,16 +19,14 @@ const V34 = {
        shM: [Math.cos(1), 0, Math.sin(1), 0, 1, 0, -Math.sin(1), 0, Math.cos(1)],
        sv: [[900, 700, 500], [0, 0, 500], [900, 700, -700], [-750, 700, -700]], sbits: 8, tex: 'nigga4', sh: 'shadow4' },
 };
-const S0 = Math.ceil(58.995 * R - 1e-9), N1 = Math.ceil(68.917 * R - 1e-9) - S0;           // A ticks in period 1
-const E1 = Math.ceil(61.533 * R - 1e-9) - S0;                                              // 0x20680 event (period 1), in A ticks
+const N1 = refresh(68.917) - refresh(58.995);           // A calls in period 1 (68.917 s: stop handler 0x20728)
+const E1 = refresh(61.533) - refresh(58.995);           // 0x20680 event (period 1), in A calls
+const E2 = N1 + refresh(146.449) - refresh(136.604);    // 0x20680 event (period 2)
 const PRE = { st: [0.07, 0.05, -0.06], f: [0.3, 0.2, 0.4, 0.6, 0.7, 0.5], a: [425, 130, 250] };
 const POST = { st: [-0.07, -0.08, -0.06], f: [-0.3, -0.2, -0.4, -0.6, -0.7, -0.5], a: [-435, -150, -250] };   // set by 0x20680
 const POS = { 1: [0, 44], 2: [0, 0], 3: [46, 53], 4: [94, 28] };   // measured against the golden frames (0x31df0 args: v3 = 320-w,200-h)
 const SPR = { 1: ['sprite1', 164, 156], 2: ['sprite2', 172, 200], 3: ['sprite9', 274, 147], 4: ['sprite4', 170, 168] };
 const FILE = { 1: 'nigga1', 2: 'nigga2', 3: 'nigga9', 4: 'nigga4' };
-// Camera drift, in 'frames' of 20 real ticks (the golden captures' rate).  The original moves the camera once per drawn frame, so at one picture per refresh it would drift 5 times faster and leave the room.
-// Our choice: the speed stays 30 units per 20 real ticks; the player moves it a fifth of that at every picture (fractional frame), the golden comparisons (one frame = 20 ticks) keep whole frames.
-const frames20 = (ticks, rt) => { const f = ticks / (FRAME_TICKS * (rt.spd || 1)); return rt.step < 10 ? f : Math.floor(f); };
 export default function make(dat) {
   const V = {}, B3 = {};
   function box3(v) {      // engine scene of variant v (3 or 4), built once
@@ -48,11 +49,11 @@ export default function make(dat) {
     return B3[v] = { sc, cam, box, light, quad, matrixAt, d };
   }
   function render3(fb, u, rt, v) {
-    const o = box3(v), T = rt.tick - LAG, d = o.d, c = Math.cos, sn = Math.sin, tr = Math.trunc;
+    const o = box3(v), T = rt.counterStart + PICTURE_TICKS * u, d = o.d, c = Math.cos, sn = Math.sin, tr = Math.trunc;
     const e4 = v === 4 ? rt.events.find(e => e.fn === '0x21ba0') : null;
     o.box.setMatrix(o.matrixAt(Math.max(0, u - (e4 ? e4.tick : 0))));
-    const ev = rt.events.find(e => e.fn === '0x21f00'), nf = ev && u >= ev.tick ? frames20(u - ev.tick, rt) : 0;   // frames since the event (frames are real-time, u is in scene ticks: x spd; verified vs K=1 golden: no +1): y -= 30 per frame, and x -= 15 in variant 4 (0x20861..0x2088f)
-    o.cam.setPos(d.cam[0] - (v === 4 ? Math.round(15 * nf) : 0), d.cam[1] - Math.round(30 * nf), d.cam[2]);
+    const ev = rt.events.find(e => e.fn === '0x21f00'), nf = ev && u >= ev.tick ? u - ev.tick + 1 : 0;   // pictures drawn since the event: y -= 30 per picture, and x -= 15 in variant 4 (0x20861..0x2088f)
+    o.cam.setPos(d.cam[0] - (v === 4 ? Math.trunc(15 * nf) : 0), d.cam[1] - Math.trunc(30 * nf), d.cam[2]);
     o.light.peak = tr(400 * sn(T * 0.0033255736614566014) + 1200);
     if (v === 3) {
       o.quad.vx[1] = tr(2048 - 512 * c(T * 0.005537098560354375) * sn(T * 0.004805382027871216)); o.quad.vy[1] = tr(1024 * c(T * 0.0056625141562853904) * sn(T * 0.0061236987140232705));
@@ -77,7 +78,6 @@ export default function make(dat) {
     return t[m];
   }
   function warp(n, v) {   // vertex attributes (+0x28,+0x2a,+0x2c,+0x2e) for A tick n; 0x207a0..0x20b79
-    const ev2 = E1, E2 = N1 + 0;  // period-2 event handled by caller through n offset (see render)
     const P = n.post ? POST : PRE, p = phase(P, n.m);
     for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
       const a = P.f[0] * i + p[0] + P.f[1] * j, b = P.f[2] * i + p[1] + P.f[3] * j, c = P.f[4] * i + p[2] + P.f[5] * j, k = (j * 8 + i) * 4;
@@ -119,8 +119,7 @@ export default function make(dat) {
       const seg = rt.seg, per2 = seg.fn !== '0x217bc', u = Math.max(0, t - LAG), v = variantAt(seg, u);
       if (v >= 3) { render3(fb, u, rt, v); drawSprite(fb, v); return; }
       const nA = (per2 ? N1 : 0) + u;                                        // A ticks since the first start of the scene
-      const e2 = N1 + (Math.ceil(146.449 * R - 1e-9) - Math.ceil(136.604 * R - 1e-9));
-      const st = per2 ? (nA >= e2 ? { post: 1, m: nA - e2 } : { post: 1, m: nA - E1 }) : (nA >= E1 ? { post: 1, m: nA - E1 } : { post: 0, m: nA });
+      const st = per2 ? (nA >= E2 ? { post: 1, m: nA - E2 } : { post: 1, m: nA - E1 }) : (nA >= E1 ? { post: 1, m: nA - E1 } : { post: 0, m: nA });
       warp(st, v);
       const g = grid(v); g.mesh.setMatrix(g.matrixAt(nA));
       for (let k = 0; k < 64; k++) { g.mesh.vu[k] = at[k * 4]; g.mesh.vv[k] = at[k * 4 + 1]; g.mesh.vu2[k] = at[k * 4 + 2]; g.mesh.vv2[k] = at[k * 4 + 3]; }
