@@ -1,4 +1,4 @@
-// Scene 'water' (start 0x23f90, A = 0x23c78 per tick, B = 0x23d78 per frame, init 0x23dec).  See re/notes_water.md.
+// Scene 'water' (start 0x23f90, A = 0x23c78 per refresh, B = 0x23d78 per frame, init 0x23dec).  See re/notes_water.md.
 //  - background: a 320x200 picture (water.raw) refracted through a classic 2-buffer 16 bit ripple simulation (0x1d234); drops fall at random (0x238d4),
 //    and the 8 'waterfish' (3D objects) leave a small triangular splash at their screen position (0x23400).
 //  - 3D: obuke.sro (287 v / 570 f, scale 0.6) spinning about Y at (-600,0,0) seen from a camera at (0,0,-1600); both it and the 8 fish (fish.sro, 8 v / 10 f, scale 0.15)
@@ -10,11 +10,12 @@ import { SEED, T0, FISH, OBMAT_AT_B0 } from '../waterdata.js';
 
 const W = 320, H = 200, N = W * H;
 // The fish and the ripples advance once per drawn frame in the original, so they run faster on a faster machine.  Our choice: they advance every 10 ticks (the golden captures' rate,
-// bit exact there); the pictures in between blend the two neighbouring states (heights, fish positions and headings).  What the original counts in ticks (spiral, fins) moves every tick.
+// bit exact there); the pictures in between blend the two neighbouring states (heights, fish positions and headings).  The fins and the fish headings follow the tick counter
+// [0x1058c4], the spiral turns once per refresh (callback A = one tick interrupt in four): both move at every picture.  Here a scene tick is a tick of that counter.
 const LAG = 2;                                  // display lag in frames between a B call and the screen capture (calibrated against the golden)
 const f64 = (hi, lo) => { const d = new DataView(new ArrayBuffer(8)); d.setUint32(0, lo, true); d.setUint32(4, hi, true); return d.getFloat64(0, true); };
 const PI_ORIG = f64(0x400921fb, 0x544486e0);    // the 'pi' pushed at 0x23717 (slightly below Math.PI)
-const A_ANG = f64(0x3f92f1a9, 0xfbe76c8b);      // per tick Y rotation of the spiral (0x23c80)
+const A_ANG = f64(0x3f92f1a9, 0xfbe76c8b);      // per refresh Y rotation of the spiral (0x23c80)
 const A_INIT = f64(0x3fc65718, 0x4ae79455);     // initial Y angle of the spiral (0x23b09)
 const DEG = 0.01745329252;
 
@@ -23,7 +24,7 @@ const sro = (u8) => { const c = Uint8Array.from(u8); new DataView(c.buffer).setU
 
 export default function make(dat, opt = {}) {      // opt.seed / opt.t0: override rand state and tick phase (tests against a golden run started elsewhere); opt.frameTicks: another frame length, as the original would run
   const FRAME_TICKS = opt.frameTicks || 10;
-  const seed0 = opt.seed !== undefined ? opt.seed : SEED, t00 = opt.t0 !== undefined ? opt.t0 : T0;
+  const seed0 = opt.seed !== undefined ? opt.seed : SEED; let t00 = opt.t0 !== undefined ? opt.t0 : T0;
   const bg = dat.get('water/water.raw'), pal = dat.pal('water/water.pal');
   const tex = dat.get('water/waterenv.raw');
   const matSpiral = new Material({ tex, shade: dat.get('water/water.shd'), ubits: 8, vbits: 8 });
@@ -44,14 +45,14 @@ export default function make(dat, opt = {}) {      // opt.seed / opt.t0: overrid
   // ---- per B-call simulation state --------------------------------------------------------------
   const init = () => ({
     P: new Int16Array(N), Q: new Int16Array(N),      // [0x1075e4] (written, 'old') and [0x1075d8] ('current'); swapped after every frame
-    seed: seed0, ob: spiralMatrix0(), obUsed: new Float64Array(9),                  // rand state, spiral matrix (after the 10 A ticks before the first B)
+    seed: seed0,                                     // rand state
     pos: FISH.map(f => Int32Array.from(f.pos)), mat: FISH.map(f => Float64Array.from(f.mat)), out: new Float64Array(2),
-    pos0: FISH.map(f => Int32Array.from(f.pos)), mat0: FISH.map(f => Float64Array.from(f.mat)), ob0: new Float64Array(9),      // fish and spiral of the frame before (its heights are in P)
+    pos0: FISH.map(f => Int32Array.from(f.pos)), mat0: FISH.map(f => Float64Array.from(f.mat)),      // fish of the frame before (its heights are in P)
   });
   const rotA = mat3.euler(0, A_ANG, 0);
-  function spiralMatrix0() { const m = mat3.euler(0, A_INIT, 0); for (let k = 0; k < FRAME_TICKS; k++) mat3.mul(m, rotA); return m; }
-  const clone = (s) => ({ P: s.P.slice(), Q: s.Q.slice(), seed: s.seed, ob: Float64Array.from(s.ob), obUsed: Float64Array.from(s.obUsed), pos: s.pos.map(a => Int32Array.from(a)), mat: s.mat.map(a => Float64Array.from(a)), out: Float64Array.from(s.out),
-    pos0: s.pos0.map(a => Int32Array.from(a)), mat0: s.mat0.map(a => Float64Array.from(a)), ob0: Float64Array.from(s.ob0) });
+  const spin = new Stepper(() => mat3.euler(0, A_INIT, 0), (m) => { mat3.mul(m, rotA); }, (m) => Float64Array.from(m));   // spiral matrix after n A calls
+  const clone = (s) => ({ P: s.P.slice(), Q: s.Q.slice(), seed: s.seed, pos: s.pos.map(a => Int32Array.from(a)), mat: s.mat.map(a => Float64Array.from(a)), out: Float64Array.from(s.out),
+    pos0: s.pos0.map(a => Int32Array.from(a)), mat0: s.mat0.map(a => Float64Array.from(a)) });
   const rnd = new Rand(1);
   const fy = () => scene.fy, fx = () => scene.fx;
   // 0x2de80: world position -> screen (doubles); returns false when nearer than near/256 (the original then leaves the output untouched)
@@ -84,7 +85,7 @@ export default function make(dat, opt = {}) {      // opt.seed / opt.t0: overrid
   }
   function step(s, n) {                                          // one B call (index n)
     const t = t00 + FRAME_TICKS * n;
-    s.ob0.set(s.obUsed); s.obUsed.set(s.ob); firstCall = n === 0;
+    firstCall = n === 0;
     for (let i = 0; i < 8; i++) { s.pos0[i].set(s.pos[i]); s.mat0[i].set(s.mat[i]); }
     for (let i = 0; i < 8; i++) fishStep(s, i, t);
     rnd.s = s.seed;                                              // 0x23903: 3 drop attempts
@@ -104,12 +105,10 @@ export default function make(dat, opt = {}) {      // opt.seed / opt.t0: overrid
       P[c] = v;
     }
     s.P = Q; s.Q = P;                                            // 0x239d4: swap
-    // A: 10 ticks of Y rotation before the next B (tick count of the next frame)
-    for (let k = 0; k < FRAME_TICKS; k++) mat3.mul(s.ob, rotA);
   }
-  const st = new Stepper(init, step, clone, 32);
+  let st = new Stepper(init, step, clone, 32);
 
-  const wig = new Float64Array(6), turn = new Float64Array(9);
+  const wig = new Float64Array(6);
   function placeFish(m, a, b, A, B, f) {                         // fish node between two states (a, A) and (b, B); a fish that turned round (outside the picture) keeps its old heading until the next state
     if (!f) { m.setPos(b[0], b[1], b[2]); mat3.copy(m.mat, B); return; }
     m.setPos(...[0, 1, 2].map(k => Math.round(a[k] + (b[k] - a[k]) * f)));
@@ -117,19 +116,19 @@ export default function make(dat, opt = {}) {      // opt.seed / opt.t0: overrid
     for (let k = 0; k < 9; k++) m.mat[k] = turned ? A[k] : A[k] + (B[k] - A[k]) * f;
   }
   function render(fb, tick, rt) {
+    const clock = rt.counterStart;                               // global tick counter at the scene start (the player); without it: a capture without the interrupt counter, where A ran on every tick
+    if (clock && opt.t0 === undefined && t00 !== clock + FRAME_TICKS) { t00 = clock + FRAME_TICKS; st = new Stepper(init, step, clone, 32); }
     const n = Math.max(-1, Math.floor(tick / FRAME_TICKS) - LAG), r = tick % FRAME_TICKS, f = r / FRAME_TICKS;          // B call index displayed, ticks since that call
     if (n < 0) { fb.fill(0); return; }
-    // golden check hook
     const s = st.at(r ? n + 2 : n + 1);                                    // between two calls: the later state, which keeps the earlier one next to it
-    const t = t00 + FRAME_TICKS * n + r;
+    const t = clock ? clock + tick - 4 : t00 + FRAME_TICKS * n + r;        // tick counter when the picture was drawn (fins)
     // background: rows 0,1,198,199 black (0x23d98..), rows 2..197 = water.raw sampled at an offset given by the height (0x1d2b7: -(h>>5))
     fb.fill(0, 0, 2 * W); fb.fill(0, (H - 2) * W, N);
     const Q = s.Q, P = s.P;
     if (r) for (let i = 0; i < (H - 4) * W; i++) { const h = P[i + W]; fb[2 * W + i] = bg[2 * W + i - (h + (Q[i + W] - h) * f >> 5)]; }
     else for (let i = 0; i < (H - 4) * W; i++) fb[2 * W + i] = bg[2 * W + i - (Q[i + W] >> 5)];
     // 3D
-    if (r) { mat3.copy(turn, s.ob0); for (let k = 0; k < r; k++) mat3.mul(turn, rotA); }
-    spiral.setMatrix(r ? turn : s.obUsed);
+    spiral.setMatrix(spin.at(clock ? Math.floor(tick / 4) - 1 : FRAME_TICKS * (n + 1) + r));
     // fish vertex wiggle 0x23400 (stateless function of t): vertices 4,5,6 and their normals
     const a = Math.sin(t * 0.022222222222222223), b = Math.sin(t * 0.02702702702702703), c = Math.sin(t * 0.01639344262295082);
     wig[0] = Math.trunc(-a * 15); wig[1] = Math.trunc(-b * 20); wig[2] = Math.trunc(c * 25);
@@ -141,5 +140,5 @@ export default function make(dat, opt = {}) {      // opt.seed / opt.t0: overrid
     scene.render(fb);
   }
   void OBMAT_AT_B0;
-  return { id: 'water', palette: pal, render, scene, st };
+  return { id: 'water', palette: pal, render, scene };
 }
