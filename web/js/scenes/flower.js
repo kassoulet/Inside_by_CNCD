@@ -1,59 +1,36 @@
 // Scene 'flower' (68.9 .. 98.4 s).  See re/notes_flower.md.  Start handler 0x258c4, init 0x25730, callback A (per tick) 0x2540c, frame function B 0x255f8, stop 0x25e90.
-//  - tunnel (tunneli1.sro: 732 vertices, 1440 faces) textured with jeesus2.raw: face uv comes from the material rectangle (mat+0x20..0x34, scrolled by 59/tick), vertex shade = a fixed
-//    pseudo random table made by the init (embedded below), a sliding window of 349 faces is visible (A advances it 0.75 face/tick); camera flies along the .lws camera path (266 frames, 0.15 frame/tick).
+//  - tunnel (tunneli1.sro: 732 vertices, 1440 faces) textured with jeesus2.raw: face uv comes from the material rectangle (mat+0x20..0x34, scrolled by 59/refresh), vertex shade = two waves
+//    plus noise made by the start handler, a sliding window of 349 faces is visible (A advances it 0.75 face/refresh); camera flies along the .lws camera path (266 frames, 0.15 frame/refresh).
 //  - flower: kukka1.sro (111 vertices, 125 faces) morphing between kukka1 and one of the other 9 shape files, t = |sin(phase)|, child of the camera 1500 units ahead, spinning;
 //    unshaded texture (jeesus1.raw) with env-map uv generated from the normals (ENV_UV_N2).  Script events 0x25358 (open: next shape, white/invert flash) and 0x253f0 (close).
 import { Node, Mesh, Material, mat3, FLAG } from '../engine3d.js';
+import { Rand } from '../engine.js';
 import { FlowerScene, parseSROAny, identityShade, loadLWS, sampleCamera, morphMesh } from '../engine3d_flower.js';
 
-// per vertex shade of the tunnel written by the init at 0x259e9 (300*sin(.05*x)*cos(.04*y) + 700*sin(.04926*i) + rand()%600-300 clamped to 0..0x3ff; the rand() state is the one of
-// the program start, so the values were dumped from the emulated original after the init)
-const TUNNEL_SHADE = Int16Array.from([
-  0,0,362,0,119,0,16,274,529,802,814,83,361,25,262,882,619,276,550,377,575,529,453,362,
-  630,676,678,897,895,549,921,541,448,640,738,757,894,1018,620,778,462,343,447,614,313,407,182,537,
-  217,629,313,352,346,378,505,316,279,563,451,0,54,7,0,0,114,472,90,185,48,0,0,0,
-  18,33,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-  0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-  0,0,0,0,46,0,157,168,257,166,128,505,283,622,0,337,609,438,543,484,317,933,673,715,
-  10,406,488,424,780,609,392,63,941,726,609,1023,788,575,770,679,746,782,427,842,515,563,748,939,
-  515,237,701,751,618,902,767,300,635,614,491,498,441,425,242,423,429,0,327,0,0,635,0,295,
-  0,412,293,0,0,0,0,0,0,0,18,0,0,0,0,0,0,0,0,0,0,0,0,0,
-  0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-  0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,289,37,589,183,0,0,285,0,580,
-  144,261,467,640,635,344,623,363,664,298,319,664,625,677,232,571,404,310,753,550,936,992,574,803,
-  899,730,340,547,714,680,353,393,865,842,549,431,769,815,1023,465,428,563,291,426,314,245,555,0,
-  529,7,316,0,309,0,18,0,0,318,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-  0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-  0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,293,0,0,
-  306,0,308,113,331,0,182,0,410,330,457,517,489,933,507,509,419,543,576,823,814,700,485,501,
-  807,813,237,511,652,409,443,457,986,1023,1023,842,568,735,466,685,772,834,713,248,400,483,864,461,
-  131,229,228,867,558,585,424,445,0,190,108,330,192,213,0,0,171,0,0,0,0,0,0,0,
-  0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-  0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,82,0,0,0,0,
-  216,0,0,0,0,100,0,496,135,24,0,534,354,266,41,329,33,453,565,396,602,637,1023,794,
-  635,496,482,830,555,649,957,429,495,179,676,846,494,857,717,915,915,505,647,470,550,821,309,708,
-  506,729,724,823,277,579,641,378,512,587,598,0,619,300,353,584,11,0,452,24,303,175,0,79,
-  152,0,0,27,0,0,0,0,169,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-  0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-  0,0,0,99,0,0,0,0,0,0,46,84,0,202,0,0,0,198,169,215,499,749,0,273,
-  0,297,249,332,215,590,125,696,800,826,474,422,719,490,767,735,568,587,885,619,633,628,912,580,
-  1023,485,1023,1023,826,984,706,628,694,1023,1022,243,653,498,212,337,0,347,630,266,567,274,371,232,
-  53,386,256,0,371,0,83,129,0,0,55,0,0,0,0,22,0,0,0,0,0,0,0,0,
-  0,0,0,0,0,0,0,0,0,0,0,0]);
+// Per vertex shade of the tunnel, made by the start handler (0x259e9): two waves plus noise, clamped to 0..0x3ff.  The noise is rand()%600, so it depends on how often rand() was called before
+// (once per drawn picture and drop in earlier scenes): another PC, another noise.  SEED is the rand() state of a run of the original started just before this scene.
+const SEED = 137939659;
+function tunnelShade(mesh, seed) {
+  const r = new Rand(seed);
+  for (let i = 0; i < mesh.nv; i++) {
+    const v = Math.trunc(Math.sin(mesh.vx[i] * 0.05) * 300 * Math.cos(mesh.vy[i] * 0.04) + Math.sin(i * 0.04926108374384237) * 700) + r.next() % 600 - 300;
+    mesh.vsh[i] = v < 0 ? 0 : v > 0x3ff ? 0x3ff : v;
+  }
+}
 const f32 = Math.fround;
 const PITCH_DEG = [-100, -70, -130, -80, -120, -90, -100, -110, -80];      // [0x103918]
 const SHAPES = ['kukka1', 'kukka1-2', 'kukka1-3', 'kukka1-4', 'kukka1-5', 'kukka1-6', 'kukka1-7', 'kukka1-8', 'kukka2', 'kukka2-2'];
 const SPEED = f32(0.02);   // [0x1038f4..] float table
 const LAG = 1;             // the picture on screen was drawn one picture earlier
 
-export default function make(dat) {
+export default function make(dat, opt = {}) {      // opt.seed: rand() state at the scene start (tests against another run)
   const pal = dat.pal('flower/jeesus.pal');
   const texFlower = dat.get('flower/jeesus1.raw'), texTunnel = dat.get('flower/jeesus2.raw'), shd = dat.get('flower/jeesus.shd');
   const matT1 = new Material({ tex: texTunnel, shade: shd }), matT2 = new Material({ tex: texTunnel, shade: shd }), matF = new Material({ tex: texFlower, shade: identityShade() });
   const scene = new FlowerScene({ width: 320, height: 200, fov: 256, near: 0x2000 });      // 0x2c878 + [+0x3c]=0x100, [+0x44]=0x2000
   const cam = scene.camera = new Node(); scene.add(cam);
   const tunnel = new Mesh(parseSROAny(dat.get('flower/tunneli1.sro')), matT1, 1); tunnel.flags = 0;
-  tunnel.vsh.set(TUNNEL_SHADE);
+  tunnelShade(tunnel, opt.seed || SEED);
   for (let f = 1; f < tunnel.nf; f += 2) tunnel.fmat[f] = matT2;
   const quad = (sc, m, f, fb) => { const mt = m.fmat[f]; const c = mt.corner; m.vu[m.fa[f]] = c[0]; m.vv[m.fa[f]] = c[1]; m.vu[m.fb[f]] = c[2]; m.vv[m.fb[f]] = c[3]; m.vu[m.fc[f]] = c[4]; m.vv[m.fc[f]] = c[5]; sc.drawFace(fb, m, f); };
   tunnel.setMapper(quad);

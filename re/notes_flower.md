@@ -64,7 +64,7 @@ Draw order: flower sort bias 0x35200 (= nearer than the tunnel); flower is a chi
 ## Approximations
 * x87 80-bit intermediates replaced by doubles (morph lerp, spline, env map): some frames differ by a few pixels.
 * LAG=15 and the 10-tick event quantisation are properties of the golden harness (see above); the real machine had its own frame period.
-* The shade table dump (`TUNNEL_SHADE`) stands for rand().
+* The shade table is computed since 2026-12-26 (`tunnelShade` in flower.js, 732 of 732 entries equal to the dump used before); only the rand() state at the scene start is taken from a run started just before the scene.
 * Dead code not ported: 0x24090 loop for "type 2" objects, 0x25164/0x25258.
 
 ## Merge suggestions for engine3d.js
