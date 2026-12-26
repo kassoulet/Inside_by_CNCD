@@ -86,3 +86,8 @@ The u/v accumulators use `and edx,mask / sar eax,imm` with the shift counts and 
 ## Approximations
 None known in the picture: 528/528 frames are index-exact. Remaining risks: (1) x87 80-bit intermediates vs JS doubles (never mattered: matrices of the 8 fish were bit-identical over the checked frames); (2) the rand state / tick phase are run dependent constants (see above); (3) the stale-output case of 0x2de80 (fish nearer than 28 world units) never occurs.
 For the engine owner: `parseSRO` should not insist on the magic (water/obuke.sro has 0x1f58); `Scene._setup()` is called once at construction by water.js.
+
+## Picture rate (2026-12-26)
+Fish step, drops and wave step are per drawn picture; spiral (A) and fin wiggle (function of [0x1058c4]) are per tick. The player draws every 4 ticks; the state still advances every 10, and pictures between two states blend them (heights linearly, fish position and matrix linearly, a fish that
+turned round keeps its old heading until the next state). `golden.py 118.07 500 --k=10`: 500/500 identical. Mean picture-to-picture change is even over the blend (0.92 to 0.96 per picture), rms wave height 307 on a state, 295 at the lowest blend (50 pictures from tick 2000).
+Original at one picture per refresh, `golden.py 118.07 1340 --k=4`, port with `{frameTicks: 4, t0: 8}` (t0 = 2K): 1293/1340; 47 pictures differ (748-760, 764, 765, 1072-...), 15 pixels at x 104-108, y 31-35 in picture 755, cause unknown; the pictures after them are identical again.
