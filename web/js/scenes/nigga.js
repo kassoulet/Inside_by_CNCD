@@ -21,6 +21,7 @@ const V34 = {
 };
 const N1 = refresh(68.917) - refresh(58.995);           // A calls in period 1 (68.917 s: stop handler 0x20728)
 const E1 = refresh(61.533) - refresh(58.995);           // 0x20680 event (period 1), in A calls
+const BACK = N1 - (refresh(63.995) - refresh(58.995));  // variant 4 (0x21ba0 to the end of period 1) turns the box and the hidden grid the other way
 const E2 = N1 + refresh(146.449) - refresh(136.604);    // 0x20680 event (period 2)
 const PRE = { st: [0.07, 0.05, -0.06], f: [0.3, 0.2, 0.4, 0.6, 0.7, 0.5], a: [425, 130, 250] };
 const POST = { st: [-0.07, -0.08, -0.06], f: [-0.3, -0.2, -0.4, -0.6, -0.7, -0.5], a: [-435, -150, -250] };   // set by 0x20680
@@ -121,7 +122,7 @@ export default function make(dat) {
       const nA = (per2 ? N1 : 0) + u;                                        // A ticks since the first start of the scene
       const st = per2 ? (nA >= E2 ? { post: 1, m: nA - E2 } : { post: 1, m: nA - E1 }) : (nA >= E1 ? { post: 1, m: nA - E1 } : { post: 0, m: nA });
       warp(st, v);
-      const g = grid(v); g.mesh.setMatrix(g.matrixAt(nA));
+      const g = grid(v); g.mesh.setMatrix(g.matrixAt(per2 ? nA - 2 * BACK : nA));
       for (let k = 0; k < 64; k++) { g.mesh.vu[k] = at[k * 4]; g.mesh.vv[k] = at[k * 4 + 1]; g.mesh.vu2[k] = at[k * 4 + 2]; g.mesh.vv2[k] = at[k * 4 + 3]; }
       g.sc.clear(fb, 0); g.sc.render(fb); drawSprite(fb, v); return;
     },
