@@ -41,3 +41,8 @@ Shade (0x1f715..0x1f72d): index = (clamp(light,0,63)<<8)+pixel, one table lookup
 1f727: mov al,[esi+eax]  ; 1f72d: mov [edx-1],al
 ```
 Truncating float->int helper 0x27a78: `fnstcw; mov byte [esp+1],0x1f; fldcw; frndint; fldcw` (forces RC=truncate, used before every fistp).
+
+## Picture rate (2026-12-26)
+B (drops, blur) is per drawn picture, A (emitter) per tick. `golden.py 0 560 --k=10`: 558/560 identical; `golden.py 0 1400 --k=2` against the port with `{frameTicks: 2}`: 1398/1400 (frames 0 and 1 precede the first picture in both runs; the K=2 run ends before the event of tick 4220).
+The player (2 scene ticks per picture at speed 0.25, intro factor 2) keeps one state per 10 ticks and blends the light buffers in between.
+The restart 0x1f1a0 was tied to frame 422; the scene has only 280 frames at the default speed, so the player never showed it. It now follows the scaled script event (frame 211, 14.77 s), and frame 422 in the golden run as before.

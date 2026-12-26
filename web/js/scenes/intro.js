@@ -1,8 +1,10 @@
 // Scene 'intro': 320x200 picture revealed by "light drops" (re/notes_intro.md).  Pixel = shd[min(max(lightbuf,0),63)<<8 | tex].
-// Per frame (10 ISR ticks): A(t)=0x1f214 per tick moves the emitter centre, then B=0x1f748 once: drops (0x1f37c), blur (0x1f674), draw, shade (0x1f6e8).
+// Per frame (FT ISR ticks): A(t)=0x1f214 per tick moves the emitter centre, then B=0x1f748 once: drops (0x1f37c), blur (0x1f674), draw, shade (0x1f6e8).
 import { Rand, Stepper } from '../engine.js';
 import { FRAME_TICKS } from '../script.js';
-const N = 64000, MAXP = 130, FT = FRAME_TICKS, FLAG_FRAME = 422; // 0x1f1a0 fires after B(4220) = frame 422: from then on the number of live drops grows 22 -> 128
+const N = 64000, MAXP = 130;
+// The drops and the blur advance once per drawn frame in the original, so its light changes faster on a faster machine.  Our choice: they advance every FRAME_TICKS = 10 scene ticks
+// (the golden captures' rate, bit exact there) and the pictures in between blend the two neighbouring light buffers.
 // other scene inits run before the intro starts: the flight init (0x1e948) does srand(0x45eafc) (0x1e95d), then 63 rand() calls
 // (0x1d9e3.., 0x1eb6a.., 0x1fdad.., 0x23b90..) happen before A(1): the intro's rand() stream starts from this state.
 const LAG = 2;   // the original shows the frame rendered 2 main-loop iterations earlier (present is pipelined): matches golden captures
@@ -13,12 +15,13 @@ function init() {            // 0x1f770: seed=1 (no rand() before), 130 drops at
   const r = new Rand(1), px = new Float32Array(MAXP), py = new Float32Array(MAXP), pe = new Int32Array(MAXP);
   for (let i = 0; i < MAXP; i++) { px[i] = rnd(r, 320); py[i] = rnd(r, 200); }
   r.s = SEED_A1;
-  return { s: r.s, px, py, pe, a: 200, b: 150, cnt: 22, flag: 0, lb: new Int16Array(N) };
+  return { s: r.s, px, py, pe, a: 200, b: 150, cnt: 22, flag: 0, lb: new Int16Array(N), prev: new Int16Array(N) };   // prev = light buffer one frame earlier
 }
-function clone(o) { return { s: o.s, px: o.px.slice(), py: o.py.slice(), pe: o.pe.slice(), a: o.a, b: o.b, cnt: o.cnt, flag: o.flag, lb: o.lb.slice() }; }
+function clone(o) { return { s: o.s, px: o.px.slice(), py: o.py.slice(), pe: o.pe.slice(), a: o.a, b: o.b, cnt: o.cnt, flag: o.flag, lb: o.lb.slice(), prev: o.prev.slice() }; }
 
-// one demo frame = FRAME_TICKS ISR ticks: A runs once per tick (ISR, clock [0x1058c8]), then B once (main loop). n = frames done so far.
-function step(S, n) {
+// one demo frame = FT ISR ticks: A runs once per tick (ISR, clock [0x1058c8]), then B once (main loop). n = frames done so far.
+function step(S, n, FT) {
+  S.prev.set(S.lb);
   const r = new Rand(0); r.s = S.s;
   for (let t = n * FT + 1; t <= n * FT + FT; t++) {          // ---- A: 0x1f214
     S.a += Math.sin(t * 0.02) * 10 * 4.7 + Math.cos(t * 0.02320185614849188) + Math.sin(t * 0.03690036900369004) * 4.4;
@@ -59,21 +62,26 @@ function step(S, n) {
     for (let x = 1; x < 319; x++, o++) lb[o] = ((lb[o] << 2) + lb[o - 1] + lb[o + 1] + lb[o - 320] + lb[o + 320]) / 8 | 0;
   }
 }
-export default function make(dat) {
+export default function make(dat, opt = {}) {   // opt.frameTicks: another frame length, as the original would run (tests only)
+  const FT = opt.frameTicks || FRAME_TICKS;
   const tex = dat.get('intro/intro.raw'), shd = dat.get('intro/intro.shd'), pal = dat.pal('intro/intro.pal');
-  const st = new Stepper(init, (S, n) => {
-    if (n === FLAG_FRAME) { // 0x1f1a0: flag=1, all drops re-randomised with energy 0x1b58 (consumes rand() before A(4221))
+  // 0x1f1a0 (script event 3:00, tick 4220): the drops restart in the frame after it, from then on the number of live drops grows 22 -> 128
+  let burst = -1, st = null;
+  const replay = (burstFrame) => new Stepper(init, (S, n) => {
+    if (n === burstFrame) { // 0x1f1a0: flag=1, all drops re-randomised with energy 0x1b58 (consumes rand() before the next A)
       const r = new Rand(0); r.s = S.s; S.flag = 1;
       for (let i = 0; i < MAXP; i++) { S.px[i] = rnd(r, 320); S.py[i] = rnd(r, 200); S.pe[i] = 0x1b58; }
       S.s = r.s;
     }
-    step(S, n);
+    step(S, n, FT);
   }, clone, 48);
   return {
     id: 'intro', palette: pal,
-    render(fb, tick) {
-      const lb = st.at(Math.max(tick - LAG * FT, 0) / FT | 0).lb;
-      for (let i = 0; i < N; i++) { const l = lb[i]; fb[i] = shd[((l < 0 ? 0 : l > 63 ? 63 : l) << 8) + tex[i]]; }
+    render(fb, tick, rt) {
+      const ev = rt.events.find(e => e.fn === '0x1f1a0'), frame = Math.ceil(ev.tick / FT);
+      if (frame !== burst) { burst = frame; st = replay(frame); }
+      const t = Math.max(tick - LAG * FT, 0), n = Math.floor(t / FT), f = (t % FT) / FT, { lb, prev } = st.at(f ? n + 1 : n);
+      for (let i = 0; i < N; i++) { const l = f ? prev[i] + (lb[i] - prev[i]) * f | 0 : lb[i]; fb[i] = shd[((l < 0 ? 0 : l > 63 ? 63 : l) << 8) + tex[i]]; }
     },
   };
 }
