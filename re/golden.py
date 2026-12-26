@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""golden.py  START_SEC  NFRAMES  OUTDIR  [every=1] [--png] [--k=10] [--hash]
+"""golden.py  START_SEC  NFRAMES  OUTDIR  [every=1] [--png] [--k=10] [--hash] [--gate]
 Run the ORIGINAL INSIDE code headlessly under Unicorn (emu.py): no sound (the DSMI init is skipped; the AMF order/row the script table keys on is fed from a
 virtual clock using the libopenmpt time map web/assets/music_times.json); the demo's tick ISR (0x1c70c, 285.7 Hz) is injected once per main-loop iteration and in
 the frame-wait spin loops, i.e. K ISR ticks (default K=10, i.e. 28.6 frames/s - an idealised Pentium) are injected per main-loop iteration; ISR rate = 285.714 ticks per music second (see emu.py).  Starting at any START_SEC works: the script table fires every
 entry up to that position in one go (the scene state is then 'frames since its trigger' - but a scene triggered by the catch-up starts at START_SEC).
 Output in OUTDIR: frames.npy (N,200,320) uint8 mode-13h screen, pals.npy (N,768) uint8 6-bit VGA DAC, meta.json (per frame: time, order, row, tick1058c4, tick1058c8, frame#)
-[--png: also indexed PNGs]. [--hash: long runs: hashes.json (FNV-1a over the 32-bit words of every screen, 8 hex digits) instead of frames.npy].   Usage example: python3 golden.py 98.38 520 ~/tmp/claude/flight 1"""
+[--png: also indexed PNGs]. [--hash: long runs: hashes.json (FNV-1a over the 32-bit words of every screen, 8 hex digits) instead of frames.npy]. [--gate: also emulate the interrupt counter [0x199f10] of the PIT handler 0x27ecf, 1 2 3 0 1 2 3 0 ...: the tick ISR
+counts every call but does its palette step, page flip and scene callback A only when it is 0, i.e. once per refresh (re/notes_timing.md); without it they run on every call, 4 times too often].   Usage example: python3 golden.py 98.38 520 ~/tmp/claude/flight 1"""
 import sys,json,os,struct,time
 import emu as E
 from emu import *
@@ -41,7 +42,13 @@ def loop():
             im=Image.fromarray(raw,'P'); P=(np.array(pals[-1],dtype=np.int32)*255//63).astype('u1'); im.putpalette(P.tobytes()); im.save('%s/f_%07.3f.png'%(OUT,meta[-1]['t']))
     fr[0]+=1
     if fr[0]>NF: mu.emu_stop()
+calls=dict(isr=0,palette=0,flip=0)
+def count(n): calls[n]+=1
+if '--gate' in sys.argv: E.at(0x1c70c,lambda:(count('isr'),wr32(0x199f10,(rd32(0x199f10)+1)&3)))
+else: E.at(0x1c70c,lambda:count('isr'))
+E.at(0x1c540,lambda:count('palette')); E.at(0x1c694,lambda:count('flip'))
 E.tick_at(0x1ccbf,loop,n=lambda:K)
 T=time.time(); E.start(0)
 json.dump(hashes,open(OUT+'/hashes.json','w')) if HASH else np.save(OUT+'/frames.npy',np.array(frames)); np.save(OUT+'/pals.npy',np.array(pals)); json.dump(meta,open(OUT+'/meta.json','w'))
 print('frames',fr[0],'captured',len(meta),'secs %.1f'%(time.time()-T),'eip',hex(ireg('EIP')),E.log[-3:])
+print('calls',calls,'counters',rd32(0x1058c4),rd32(0x1058c8))

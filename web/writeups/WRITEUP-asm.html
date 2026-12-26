@@ -6,6 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
   <title>INSIDE (CNCD, 1996) - asm snippets worth reading</title>
   <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
     code{white-space: pre-wrap;}
     span.smallcaps{font-variant: small-caps;}
     div.columns{display: flex; gap: min(4vw, 1.5em);}
@@ -455,5 +458,16 @@ under DOSBox-X gives elapsed 34046..34108, i.e. nominal. The ISR is ~28k
 instructions per tick. See <code>re/notes_timing.md</code>: the 0.25
 animation ratio of the DOSBox-X video is not explained by the
 calibration or by CPU load.</p>
+<p><strong>The factor 0.25 explained (2026-12-26).</strong> The PIT
+handler <code>0x27ecf</code> calls the tick ISR on all four interrupts
+of a refresh, but the ISR leaves early on three of them:</p>
+<pre><code>1c71f: inc dword [0x1058c4]        ; every interrupt: tick counters and music poll
+1c752: cmp dword [0x199f10], 0     ; interrupt number inside the refresh, reset to 0 by the handler on the 4th
+1c759: jne 0x1c7b8                 ; 1, 2, 3: done
+1c76e: call 0x1c540                ; 4th: palette step, page flip, the scene&#39;s per-tick callback</code></pre>
+<p>So the music gets its 285.7 polls per second while the palette, the
+picture and the scene callback run once per refresh. The captures used
+for this port ran them on every interrupt; the README lists what this
+means for the player.</p>
 </body>
 </html>
