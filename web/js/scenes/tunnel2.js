@@ -1,4 +1,4 @@
-// Scene 'tunnel2' = the 'temple' scene (157.45 s .. 182.75 s): a camera orbiting (pivot node, rotating 0.01 rad/tick) inside a glass temple (temple/mesta21..23.sro, texture temple.raw),
+// Scene 'tunnel2' = the 'temple' scene (157.45 s .. 182.75 s): a camera orbiting (pivot node, rotating 0.01 rad per refresh) inside a glass temple (temple/mesta21..23.sro, texture temple.raw),
 // three light-beam pipes (putki.sro, SHADEDST face function = darken/lighten what is behind), 10 additive flare billboards (flare.raw/flare.shd), one point light.  See re/notes_tunnel2.md.
 // original: start 0x2061c, init 0x20464 (+ 0x1f900 scene graph, 0x1f9c8 objects/flares), A = 0x2007c (per tick, 0x1ff10), B = 0x20424 (per frame; 0x200b0 = node update, 0x286ac render)
 // The frame function does NOT clear the screen: the two page buffers alternate, so pixels no face covers keep the picture of two frames earlier ('stale pixel' trick), see render().
@@ -10,6 +10,8 @@ const trunc = Math.trunc;
 // One picture every `step` scene ticks (rt.step; the player: 1 = one picture per refresh at the default speed, the golden captures: their K, 10 by default).
 // Display lag = 2 pictures = 1 (page flip) + 1 (phase of golden.py 157.451: its scene counters start one frame later); the global tick [0x1058c4] = scene tick [0x1058c8] + step there.
 const LAG_PICTURES = 2, GOLDEN_STEP = 10;
+// That was measured on captures without the interrupt counter (golden.py without --gate), used by tools/ratecheck.mjs.  In the player (rt.counterStart given) the picture on screen was drawn one picture
+// earlier, and the counter [0x1058c4], which moves beams, flares, zoom and light, advances 4 per scene tick (A runs on one interrupt in four).
 // flare positions (rand() at init 0x1fda8..: x = rand()%1000-500, y = rand()%300+70, z = rand()%1000-500; dumped from the emulator, table 0x106c78 doubles)
 const FLARES = [[-267, 188, -335], [-203, 345, -25], [-491, 342, -204], [-223, 138, 160], [-478, 86, -423], [-170, 228, -114], [-480, 152, -137], [-260, 196, -250], [-45, 134, 469], [-83, 118, -374]];
 const PI2 = 1.5707963268, DEG = 0.01745329252;
@@ -41,7 +43,7 @@ export default function make(dat, opt = {}) {
   const light = new Light(500, 0x640); scene.add(light);                                                       // [0x106e5c]
   const mp5 = mat3.euler(PI2, 0, 0);                                                                           // 0x106c30, static
 
-  // A (0x1ff10): Mpivot *= Euler(0,0.01,0); Mcam *= Euler(0,0,0.005) once per tick (Mcam starts as Euler(0.2618, 0, pi))
+  // A (0x1ff10): Mpivot *= Euler(0,0.01,0); Mcam *= Euler(0,0,0.005) once per refresh (Mcam starts as Euler(0.2618, 0, pi))
   const Ry = mat3.euler(0, 0.01, 0), Rz = mat3.euler(0, 0, 0.005);
   const D = (hi, lo) => { const d = new DataView(new ArrayBuffer(8)); d.setUint32(0, lo >>> 0, true); d.setUint32(4, hi >>> 0, true); return d.getFloat64(0, true); };
   const stepper = new Stepper(
@@ -50,8 +52,8 @@ export default function make(dat, opt = {}) {
     (s) => ({ mp: Float64Array.from(s.mp), mc: Float64Array.from(s.mc) }), 128);
 
   const m3 = new Float64Array(9), m4 = new Float64Array(9);
-  function frame(T, step = GOLDEN_STEP) {
-    const s = stepper.at(T), c4 = T + (opt.c4off ?? step);
+  function frame(T, c4) {
+    const s = stepper.at(T);
     // 0x1ff10 (the part after the per-flare loop): pipe orientations from c4
     const P = Math.sin(c4 * 0.00558659217877095) * 35.0 * DEG, Q = Math.cos(c4 * 0.00432152117545376) * 33.3 * DEG;
     mat3.euler(P + PI2, Q, 0, m3); mat3.euler(PI2 - P, -Q, 0, m4);
@@ -76,18 +78,18 @@ export default function make(dat, opt = {}) {
   // Pixels no triangle covers (cracks between faces, off-screen parts) therefore keep old content.  Emulated by replaying the pictures with two buffers.
   // A jump does not replay from the start of the scene: started from any content, both buffers are the same after at most 27 pictures (measured from 48 starts, one picture per tick), so WARMUP pictures are enough.
   const WARMUP = 64, page = [new Uint8Array(64000), new Uint8Array(64000)];
-  let shown = -1, shownStep = 0;
-  function pictureAt(k, step) {
-    if (step !== shownStep || k < shown || k > shown + WARMUP) { page[0].fill(0); page[1].fill(0); shown = Math.max(0, k - WARMUP); shownStep = step; }
-    while (shown < k) { shown++; frame(step * shown, step); scene.render(page[shown & 1]); }
+  let shown = -1, shownStep = 0, shownStart;
+  function pictureAt(k, step, start) {
+    if (step !== shownStep || start !== shownStart || k < shown || k > shown + WARMUP) { page[0].fill(0); page[1].fill(0); shown = Math.max(0, k - WARMUP); shownStep = step; shownStart = start; }
+    while (shown < k) { shown++; const T = step * shown; frame(T, start === undefined ? T + step : start + 4 * T); scene.render(page[shown & 1]); }
     return page[k & 1];
   }
   return {
-    id: 'tunnel2', palette: pal, scene, frame, startFlash: true, scriptLag: 10,
+    id: 'tunnel2', palette: pal, scene, frame, startFlash: true,
     render(fb, tick, rt) {
-      const step = (rt && rt.step) || GOLDEN_STEP, k = Math.floor(tick / step) - LAG_PICTURES;
+      const step = (rt && rt.step) || GOLDEN_STEP, start = rt && rt.counterStart, k = Math.floor(tick / step) - (start === undefined ? LAG_PICTURES : 1);
       if (k < 1) { fb.fill(0); return; }
-      fb.set(pictureAt(k, step));
+      fb.set(pictureAt(k, step, start));
     },
   };
 }
