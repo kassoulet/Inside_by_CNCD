@@ -47,5 +47,6 @@ Found by fitting the emulator's own projected vertices (RANSAC DLT on the 98 box
 2. Sprite blit 0x3265c: `mov al,[esi]; cmp al,bl; je skip; mov [edi],al` colour-key 0 per pixel.
 3. `0x30070`: 3x3 double matrix product executed every ISR tick (`fld [eax+8]; fmul [edx+0x18]; fld [eax]; fmul [edx]; faddp ...`) - the whole scene rotation is one Y rotation by 0.01 rad (matrix at 0x106ed8, cos=0.99995, sin=0.0099998) per tick, so it has a closed form.
 
-## Picture rate (2026-12-26)
-The camera drift after 0x21f00 is per drawn picture. The player (one picture per scene tick at speed 0.25 = 4 real ticks) moves it 6 units (x: 3) per picture = the golden speed of 30 (15) per 20 real ticks; before it moved 30 at every fifth picture. With the golden step the port is unchanged.
+## Speeds (2026-12-26)
+Compared with a gated run (`notes_timing.md`): A is once per refresh, the counter T advances 4 per refresh, and the frame function waits for the flip, so the drift is 30 units (x: 15) per refresh, first applied in the picture drawn right after the script poll that fires 0x21f00.
+The 0x20680 events are at A calls 181 (first part) and, second part, first-part length + 703 (the port had them in interrupts, so they never came at speed 0.25). Pictures 102 to 119 of the second part miss up to 101 pixels in the lower right corner (the port leaves them black; engine clipping, not looked into).

@@ -22,14 +22,14 @@ Gathering 1996. 113 KB of executable, a 2.7 MB LZSS-packed `INSIDE.DAT` (96 file
 * **VGA mode 13h, 320x200, 256 colours.** The pixels are **not square**: a CRT shows 320x200 on a 4:3 screen, so each pixel is 1.2 times taller than wide. The engine knows:
   its vertical focal length is `fy = fx * 5/6` (`fx = 42*128 = 5376`, `fy = 4480` for the logo's fov 42; 200/240 = 0.8333). The port draws the real 320x200 index
   buffer into a canvas stretched to a 4:3 box.
-* **One tick = 3.5 ms, 285.714 per second.** A PIT interrupt phase-locked to the vertical retrace (see the asm write-up, snippet 14) calls the scene's
-  *A callback* four times per refresh. The frame function *B* runs from the main loop as fast as it can. Everything the demo shows is a function of the tick counter,
+* **One tick = 3.5 ms, 285.714 per second.** A PIT interrupt phase-locked to the vertical retrace (see the asm write-up, snippet 14) calls the
+  tick interrupt four times per refresh; three of them only count, the fourth steps the palette, flips the page and calls the scene's *A callback*. The frame function *B* runs from the main loop as fast as it can. Everything the demo shows is a function of the tick counter,
   not of the frame number, except a few accumulations per rendered frame (water, temple pages).
 * **The script is keyed on the music.** A 97-entry table `{order, row, handler}` (0x1032e4) is compared with the DSMI position every main-loop iteration. 1 row =
-  22 ticks = 0.0769 s. The handlers either start a scene (two callbacks: A per tick, B per frame), stop it, or fire a palette operation (white flash `0x1c498`, inverted
+  22 ticks = 0.0769 s. The handlers either start a scene (two callbacks: A per refresh, B per frame), stop it, or fire a palette operation (white flash `0x1c498`, inverted
   flash `0x1c454`, fade to black `0x1c438`). **The demo timeline is the song position**, which is why the port can seek: it sets the module position and re-renders a pure
   function of the tick.
-* **Palette is a first-class effect.** Fades and flashes are float32 ramps run from the tick ISR (snippet 15), not scene code.
+* **Palette is a first-class effect.** Fades and flashes are float32 ramps, one step per refresh, run from the tick ISR (snippet 15): a white flash lasts 15 refreshes = 0.21 s, not scene code.
 
 ## 2. Timeline
 
@@ -51,7 +51,7 @@ Gathering 1996. 113 KB of executable, a 2.7 MB LZSS-packed `INSIDE.DAT` (96 file
 A complete software engine, written for this demo and then re-used scene after scene. `re/notes_engine.md` has every offset; the structure:
 
 * **Scene graph**: nodes of 0xc8 bytes (position int32, 3x3 `double` matrix at +0x28, parent chain, flags), meshes (vertex 0x40 B, face 0x34 B, material 0x44 B), lights
-  (range + peak), billboards (flare/sun/smoke), 2D sprites (types 1..4). Matrices are doubles; **the rotation of an object is accumulated per tick** (`M *= Rinc`
+  (range + peak), billboards (flare/sun/smoke), 2D sprites (types 1..4). Matrices are doubles; **the rotation of an object is accumulated per call of A** (`M *= Rinc`
   in the ISR callback), which is why the port keeps checkpoints and replays.
 * **Per frame**: camera-space transform (`d = Mcam^T (obj - cam)`, vertex positions in 1/128 units), projection to 28.4 fixed point screen coordinates, outcodes for the
   4 sides + near plane, back-face cull by integer face normal, per-vertex lighting (`I = (peak - |D|*peak/range) * n.D/(|D|*512)`, shade 0..0x3e0, table row = shade>>5),
@@ -88,7 +88,7 @@ has a 1 in 20 chance per frame to respawn near it with a random energy. A dark d
 
 ### 4.2 Logo (19.6 - 29.5 s) - the camera is inside the star
 `logo/obuke.sro`: a spiky star of **130 vertices, 256 faces**, radius ~516. The camera sits at (0,0,100), i.e. **inside** the star, looking down +Z; the star
-rotates about three axes (`R = Euler(-0.01, 0.00867, 0.0123)` per tick), a point light sits at the origin (range 550, peak 1600). Every face is textured with a
+rotates about three axes (`R = Euler(-0.01, 0.00867, 0.0123)` per refresh), a point light sits at the origin (range 550, peak 1600). Every face is textured with a
 256x256 *twirl* texture (`twlogo.raw`) and lit through `logo.shd`. Half of the faces cross the near plane each frame: the logo scene is the heavy exerciser of the near-clip
 code. Over it: the "logo mask" (`inmask.raw`, 253x147, values 0..15) darkens the star through `inmask.shd` in the shape of the letters (a drop shadow), and from
 22.15 s the "INSIDE" text (`inside.raw`, 249x139, colour key 0) is drawn 3 px right, 4 px down. *Ported bit-exact.*
@@ -97,10 +97,10 @@ code. Over it: the "logo mask" (`inmask.raw`, 253x147, values 0..15) darkens the
 A flight through a **procedural tube**. `credits/tuubi.sro` has **11 rings x 12 vertices (132 vertices, 240 faces)**, scaled 7.0, and the **same 11 rings are re-skinned
 every frame** from a 1024-ring flight-path table (each row: ring centre, 12 brightnesses, 12 radius factors 0.67..1.6; generated at start-up by ~20 summed sines plus
 `rand()`; the port embeds the 110 KB table). The texture (`tunnel.raw`, 256x1024) scrolls one ring per 10 path rings; each vertex shade is brightness minus an
-linear distance fog (asm snippet 10). The camera follows the path with exponential smoothing (`S1 = 0.8 S1 + 0.2 P`) and a 1 degree/tick roll; **12 additive
+linear distance fog (asm snippet 10). The camera follows the path with exponential smoothing (`S1 = 0.8 S1 + 0.2 P`) and a 1 degree/refresh roll; **12 additive
 smoke billboards** (`sauhu.raw` 64x64 + `smoke.shd`) float along the path (the bright orbs). At 7:00, 7:32, 8:00, 8:32, 9:00, 9:32 a white flash introduces the next credit
 name (DESTOP, WILI, JOUNI, JULIET, YOLK & LEGEND: `kredu*.raw` blended with `tunnel.int` at (0,117)); at 9:48 the **spike ball** `piikkis.sro`
-(**252 vertices, 260 faces**, environment-mapped with `piikkis.raw`) catches the camera (its follow offset decreases by 0.015 ring/tick). The border mask `wtrmask.raw` darkens
+(**252 vertices, 260 faces**, environment-mapped with `piikkis.raw`) catches the camera (its follow offset decreases by 0.015 ring/refresh). The border mask `wtrmask.raw` darkens
 the screen edges until then. *839/841 frames bit-exact.*
 
 ### 4.4 The warp grid, "nigga" (59 - 68.9 s and 136.6 - 147.6 s)
@@ -111,19 +111,19 @@ of the warp frequencies. Variants 3 and 4 (second pass) add a room box (`poksi.s
 (`shadow4/9.raw`, `.sdw`). The port reproduces variants 1 and 2 (~96 % identical pixels, the rest +-1 texel) and variants 3/4 bit-exactly (0 differing pixels): the room is the engine's `poksi.sro` box at scale 8, drawn with per-triangle material uvs (the mapper prologue 0x37e48 copies 3 uv pairs from the material into the vertices), lit by one animated point light, with a 16 level `BLEND` shadow quad; camera, light and shadow vertex are closed forms of the tick counters (see `re/notes_nigga.md`).
 
 ### 4.4b Flower (68.9 - 98.4 s) - morphing chrome flowers
-A **tunnel** (`tunneli1.sro`, 20 KB, **732 vertices, 1440 faces**: faces >= 350 hidden, a sliding window of visible faces at 0.75 faces/tick) is textured (`jeesus1/2.raw`) with a **per-quad material
-rectangle** - no per-vertex uv; the prologue `0x37e3c` copies the material's uv rectangle into each triangle and scrolling is six dword writes per frame (3.7 texel/tick).
+A **tunnel** (`tunneli1.sro`, 20 KB, **732 vertices, 1440 faces**: faces >= 350 hidden, a sliding window of visible faces at 0.75 faces/refresh) is textured (`jeesus1/2.raw`) with a **per-quad material
+rectangle** - no per-vertex uv; the prologue `0x37e3c` copies the material's uv rectangle into each triangle and scrolling is six dword writes per frame (3.7 texel/refresh).
 Its vertex shades come from a table: `300 sin(.05x) cos(.04y) + 700 sin(.04926 i) + rand()%600 - 300`. In the middle: **a flower** from 10 morph targets
-(`kukka1.sro`, `kukka1-2..8`, `kukka2*.sro`, each **~110 vertices, ~125 faces**, 2.3 KB) blended with `t = |sin(phase)|` (period 157 ticks), environment-mapped
-chrome (TEX, unshaded), spinning (`euler(ax[idx], spin, 0)`, spin += 0.02/tick), parented to the camera 1500 units ahead. The 9 open/close events (14:24 .. 19:12) alternate
+(`kukka1.sro`, `kukka1-2..8`, `kukka2*.sro`, each **~110 vertices, ~125 faces**, 2.3 KB) blended with `t = |sin(phase)|` (period 157 refreshes), environment-mapped
+chrome (TEX, unshaded), spinning (`euler(ax[idx], spin, 0)`, spin += 0.02/refresh), parented to the camera 1500 units ahead. The 9 open/close events (14:24 .. 19:12) alternate
 white and inverted flashes and switch to the next shape. The camera follows a **LightWave scene** (`tunnel1.lws`, 2631 bytes) with spline-interpolated keys
-(Catmull-Rom, scale 3000), evaluated at sub-frame resolution (asm snippet 4 of `notes_flower`). *75 % of the golden frames pixel-exact, the rest differs on flash frames.*
+(Catmull-Rom, scale 3000), evaluated at sub-frame resolution (asm snippet 4 of `notes_flower`). *Palette exact; 886 of 2107 pictures pixel-exact, the others miss 79 pixels (median; at most 3434).*
 
 ### 4.5 Flight (98.4 - 118.1 s) - terrain, ships, lens flares
 A **heightfield landscape** with **fog**: a 128x128 height table (sum of sin/cos terms, smoothed and mirrored; each cell `{height, shade}`) is rendered as a 19x19-vertex window
 (648 faces) following the camera, centred on the camera cell; texture coordinates `u = ((gx%18)+c)*8192/36` so the 512x512 `map.raw` tiles with a period of 18 cells without popping. Per-pixel
 `fog[fl][shd[sl][tex]]` is three chained table lookups (asm 1). **Cell shade from the slope**: `cos(atan(dh*k)+c)` computed with *one* `fpatan` (`atan2(y,1)`). **Three env-mapped
-ships** (`ship.sro`: **200 vertices, 399 faces**; river picture as environment) fly a rand()-steered formation; the camera follows with its own jitter. The **sun** (`sun.raw`, 128x128,
+ships** (`ship.sro`: **200 vertices, 399 faces**; river picture as environment) fly a formation steered by sines of the tick counter from a rand() start (in the player still at a quarter of the original's steering speed, see the README); the camera follows with its own jitter. The **sun** (`sun.raw`, 128x128,
 keyed on the sky colour) and **8 lens flares** (lens1..5.raw: 74x63, 52x43, 31x23, 12x11, 4x4, plus the additive `flare.shd`) are placed along the line from the screen centre through the
 sun, `C + k(S-C)` with k = 0, -0.2, 0.5, 0.3, -1.3, -0.9, -0.47, -2.0, only when the sun is within the screen +-12 px. *Approximate*: the ships' env normals, the exact span rounding.
 
@@ -132,18 +132,18 @@ sun, `C + k(S-C)` with k = 0, -0.2, 0.5, 0.3, -1.3, -0.9, -0.47, -2.0, only when
   `S = sin((t+171i)*0.00158) + cos((t-57i)*0.0027) + 0.1 cos(t*0.0081)` (heading += S degrees, speed max(30 S + 10, 15)), turn around when they leave the screen, and **each fish's
   screen position drops a splash** in the wave buffer (the triangle-shaped wedge of snippet 12): the fish stir the water. Their 4,5,6 vertices and normals wiggle with sines (the
   normals drive the env map, so the picture swims over the fins). Drawn through `water.int` (BLEND) over the ripples;
-* a **corkscrew** (`water/obuke.sro`: **287 vertices, 570 faces**, scale 0.6), env-mapped with `waterenv.raw`, spinning 0.84 turns/s about its own axis;
+* a **corkscrew** (`water/obuke.sro`: **287 vertices, 570 faces**, scale 0.6), env-mapped with `waterenv.raw`, spinning 0.21 turns/s about its own axis;
 * 3 random raindrops per frame (a 1 in 200 chance each) add 7x7 impulses.
 *Bit-exact (528/528 frames) — the rand() state and tick phase are the only free constants, stored in `waterdata.js`.*
 
 ### 4.7 Twirl (147.6 - 157.5 s)
 The `jeesus1/2`, `nigga2/4` and `river` pictures spiral under a **precomputed polar table**: the original builds, once at start-up, a 64000-entry table mapping each screen pixel to
 (radius byte, angle byte); per frame only 256 words `W[r]` are rebuilt from four float32 phase accumulators and two sines, and every pixel does
-`tex[ T1 + W[T0] ]` (asm snippet 8). Five parameter sets, switched at 30:24, 30:48, 30:12, 31:36 with a white flash and a palette swap (the table is walked in order so 30:12 fires together
-with 30:48, an oddity the port reproduces). *Pixel-exact except around flashes.*
+`tex[ T1 + W[T0] ]` (asm snippet 8). Five parameter sets, switched at 30:24, 30:48, 30:12, 31:36 with a flash (the first one inverted) and a palette swap (the table is walked in order so 30:12 fires together
+with 30:48, an oddity the port reproduces). *Palette exact; most pictures miss 1 or 2 pixels.*
 
 ### 4.8 Temple (157.5 - 182.75 s)
-A dark **glass temple** viewed by a camera in orbit (parent pivot spinning 0.01 rad/tick, camera roll 0.005, zoom `0.6 + 0.3 sin(...)`):
+A dark **glass temple** viewed by a camera in orbit (parent pivot spinning 0.01 rad/refresh, camera roll 0.005, zoom `0.6 + 0.3 sin(...)`):
 * `mesta21.sro` (49 v / 84 f) opaque env-mapped; `mesta22.sro` (192 v / 256 f) **glass** (BLEND through `temple.int`, env-mapped); `mesta23.sro` (173 v / 268 f) gouraud with its own uv, lit by
   a breathing point light (range = |sin| * 1000);
 * three **light beams** `putki.sro` (15 v / 20 f each, scaled 1.5,1.5,5.3 / 3,3,4.6), drawn with SHADEDST (they light up what is behind them), whose vertex shades slide on one sine (asm 13);

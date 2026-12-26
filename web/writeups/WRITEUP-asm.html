@@ -425,9 +425,9 @@ stay locked to vblank (~280 Hz on a 70 Hz mode 13h monitor). DSMI is
 told <code>35 x 1/10000 s</code> per call (0x1d010:
 <code>[0x199f00]*2500*3.4809e-6</code>) so the music keeps its tempo.
 <strong>One tick = 3.5 ms of music; 285.714 ticks per second</strong>;
-the demo script, the palette fades and every scene clock count these
-ticks. This is why the JS port can run from the music position
-alone.</p>
+the demo script and every scene clock count these ticks (palette steps
+and scene callbacks take one in four, see below). This is why the JS
+port can run from the music position alone.</p>
 <h2 id="15-float-palette-fades-0x1c540">15. Float palette fades
 (0x1c540)</h2>
 <pre><code>1c56e: fld  dword [edx+eax]     ; adder
@@ -437,10 +437,10 @@ alone.</p>
 1c5b1: call 0x27a78 / fistp dword [esp] / mov al,[esp]    ; truncate to a byte</code></pre>
 <p><code>0x1c4ac(f, n)</code> computes
 <code>adder[i] = (base[i]*f - cur[i]) / n</code> once, the ISR adds it
-every tick and truncates to the DAC. Flashes, inverted flashes and
+once per refresh and truncates to the DAC. Flashes, inverted flashes and
 fade-outs are all the same routine with different targets.
-<code>web/js/fade.js</code> matches the emulated original to &lt; 1 DAC
-step on every tick.</p>
+<code>web/js/fade.js</code> matches the emulated original exactly on
+every refresh (README, "Faithful vs approximated").</p>
 <p><strong>Correction on the tick rate (snippet 14).</strong> 285.714
 ticks per music second was derived for a 70 Hz monitor with four tick
 interrupts per retrace; the demo calibrates its tick from a PIT
@@ -466,8 +466,10 @@ of a refresh, but the ISR leaves early on three of them:</p>
 1c759: jne 0x1c7b8                 ; 1, 2, 3: done
 1c76e: call 0x1c540                ; 4th: palette step, page flip, the scene&#39;s per-tick callback</code></pre>
 <p>So the music gets its 285.7 polls per second while the palette, the
-picture and the scene callback run once per refresh. The captures used
-for this port ran them on every interrupt; the README lists what this
-means for the player.</p>
+picture and the scene callback run once per refresh. The first captures
+for this port ran them on every interrupt, so its flashes were 4 times
+too short and everything computed from the counters 4 times too slow;
+both were corrected against runs with the counter (the flight scene's
+steering still has the old speed, see the README).</p>
 </body>
 </html>

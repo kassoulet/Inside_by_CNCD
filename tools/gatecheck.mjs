@@ -1,13 +1,15 @@
-// node tools/gatecheck.mjs GOLDEN_DIR [--from=TICK] [--to=TICK] [--list] [--shift=N] [--opt=SCENE:JSON]
+// node tools/gatecheck.mjs GOLDEN_DIR [--from=TICK] [--to=TICK] [--list] [--shift=N] [--opt=SCENE:JSON ...]
 // The player's own pictures (Timeline at the default speed 0.25, one picture per 4 tick interrupts) against a run of the original with its interrupt counter emulated:
 //   python3 re/golden.py START_SEC NFRAMES GOLDEN_DIR 1 --k=4 --gate [--hash]
 // Golden picture with global tick k is compared with the player at tick k (+ N pictures with --shift): palette (768 DAC bytes) and picture (hash, or bytes when the run kept its frames).
+// Two scenes start from the state of rand(), which depends on how many pictures were drawn before; meta.json has it for every picture: --opt='flower:{"seed":N}' (N at tick 19688) and
+// --opt='water:{"frameTicks":4,"t0":33740,"seed":N}' (N at tick 33736; one fish and ripple state per refresh, which the player holds at 28.6 per second).
 import fs from 'fs'; import { loadScenes, fnv } from './portlib.mjs';
 const dir = process.argv[2], arg = (n, d) => { const a = process.argv.find(x => x.startsWith('--' + n)); return a ? a.slice(n.length + 3) || true : d; };
 const meta = JSON.parse(fs.readFileSync(dir + '/meta.json')), npy = f => { const b = fs.readFileSync(f); return b.subarray(10 + b.readUInt16LE(8)); };
 const pals = npy(dir + '/pals.npy'), hashes = fs.existsSync(dir + '/hashes.json') ? JSON.parse(fs.readFileSync(dir + '/hashes.json')) : null, fd = hashes ? 0 : fs.openSync(dir + '/frames.npy'), off = hashes ? 0 : fs.fstatSync(fd).size - 64000 * meta.length;
 const from = +arg('from', 0), to = +arg('to', 1e9), shift = +arg('shift', 0) * 4, p = loadScenes(), { tl } = p; tl.setSpeed(0.25);
-const o = arg('opt'); if (o) { const i = o.indexOf(':'); Object.assign(p.scenes, { [o.slice(0, i)]: p.make(o.slice(0, i), JSON.parse(o.slice(i + 1))) }); }
+for (const a of process.argv.filter(x => x.startsWith('--opt='))) { const o = a.slice(6), i = o.indexOf(':'); Object.assign(p.scenes, { [o.slice(0, i)]: p.make(o.slice(0, i), JSON.parse(o.slice(i + 1))) }); }
 const fb = new Uint8Array(64000), g = Buffer.alloc(64000), res = new Map();
 meta.forEach((m, i) => {
   const k = m.tick_total + shift; if (k < from || k > to || k < 0) return;
