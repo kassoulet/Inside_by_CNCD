@@ -43,3 +43,11 @@ Checked with `golden.py 157.451 60 DIR 1 --k=4 [--gate]`: 240 ISR calls, counter
 - Before: module sent with set_position_seconds (lands on the next row), the player only corrected more than 150 ms. Old/new, music minus picture in ms: start +29.2 / +1.2, 9 jumps +0.4 to +118.8 / -0.9 to +2.1, after a pause +16.6 / +0.5, after 20 s +3.8 / +0.3 (`node tools/musictest.mjs`).
 - Now `web/js/playclock.js`: the audio clock smoothed (Firefox moves it in 10.7/21.3 ms steps; the first readings are averaged, a new context's clock is waited for), module placed by `setPosAt {pos, at}`, placed again if it is ever more than 30 ms off.
 - In an uninterrupted render the module's rows stay within one 2.7 ms block of libopenmpt's row table, so there is no drift to correct.
+
+## The original plays its module 1.9 % slower than written (2026-12-27)
+Found in an audit of how each port's emulator models the timer chip. `emu.py` does not run the timer code at all: it calls 0x1c70c and takes 35 units per call as the length of an interrupt. That is what the *program believes*; nobody compared it with the time that passes.
+- `timer_run.py` runs 0x27dad (measurement), 0x1d010 (unit) and the interrupt 0x27ecf with a correct 8254 (mode 3 counts down by two, latched count low byte first, one-shot mode 0) and a retrace of 70.086 Hz: one-shot 4085, 35 units, 280.36 interrupts/s, **0.98126 s of music per second**. 59.94 Hz screen: 4776, 41 units, 239.79/s, 0.98312.
+- Why: unit = p * 0.0087023 = 35.56, 0x27a78 cuts it to 35; four interrupts take a whole refresh = 142.68 units, not 4 * 35 = 140. DSMI's clock [0x19a148] grows by the unit (0x2b620), and AMPlayer's poll 0x29878 takes its row steps from that clock.
+- Not observed: a real PC or DOSBox-X with sound (the reference video has no sound). That DSMI takes the tempo from this clock with every sound card is read in the code.
+- Player: script.js TEMPO 0.98121, STRETCH 1.019495 (what libopenmpt makes of it at 48 kHz; the AudioContext is now made with 48 kHz), TICKS_PER_SECOND for the player's seconds, TICK_HZ still for the module's.
+- Checks: `tools/tempotest.mjs` 2.6 ms at most over 2328 rows; `tools/seektest.mjs 300` 300/300; `tools/musictest.mjs` all passed (music minus picture +0.4 to +3.5 ms, 60.0 new pictures/s, end at 186.32 s); `--pictures` 9/9 equal to the old player at the same moments of the module.

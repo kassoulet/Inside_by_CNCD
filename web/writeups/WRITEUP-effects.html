@@ -159,14 +159,16 @@ focal length is <code>fy = fx * 5/6</code>
 (<code>fx = 42*128 = 5376</code>, <code>fy = 4480</code> for the logo's
 fov 42; 200/240 = 0.8333). The port draws the real 320x200 index buffer
 into a canvas stretched to a 4:3 box.</li>
-<li><strong>One tick = 3.5 ms, 285.714 per second.</strong> A PIT
-interrupt phase-locked to the vertical retrace (see the asm write-up,
-snippet 14) calls the tick interrupt four times per refresh; three of
-them only count, the fourth steps the palette, flips the page and calls
-the scene's <em>A callback</em>. The frame function <em>B</em> runs from
-the main loop as fast as it can. Everything the demo shows is a function
-of the tick counter, not of the frame number, except a few accumulations
-per rendered frame (water, temple pages).</li>
+<li><strong>One tick = 3.5 ms of music, 285.714 per second of
+music.</strong> (The program's timer plays the module 1.9 % slower than
+written, so that is 280 a second; the times below are the module's.) A
+PIT interrupt phase-locked to the vertical retrace (see the asm
+write-up, snippet 14) calls the tick interrupt four times per refresh;
+three of them only count, the fourth steps the palette, flips the page
+and calls the scene's <em>A callback</em>. The frame function <em>B</em>
+runs from the main loop as fast as it can. Everything the demo shows is
+a function of the tick counter, not of the frame number, except a few
+accumulations per rendered frame (water, temple pages).</li>
 <li><strong>The script is keyed on the music.</strong> A 97-entry table
 <code>{order, row, handler}</code> (0x1032e4) is compared with the DSMI
 position every main-loop iteration. 1 row = 22 ticks = 0.0769 s. The

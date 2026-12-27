@@ -9,7 +9,7 @@ const NEAR = 5;                                                  // ms
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // ---- the module without a jump, left + right
-export async function chiptuneRender(web, worklet, config) {
+export async function chiptuneRender(web, worklet, config, tempo) {
   let Processor;
   globalThis.AudioWorkletProcessor = class { constructor() { this.port = { postMessage() {} }; } };
   globalThis.registerProcessor = (_n, c) => { Processor = c; };
@@ -19,6 +19,7 @@ export async function chiptuneRender(web, worklet, config) {
     globalThis.sampleRate = rate;
     const m = new Processor(), send = (cmd, val) => m.handleMessage_({ data: { cmd, val } });
     send('config', { repeatCount: 0, stereoSeparation: 100, interpolationFilter: 0, ...config }); send('play', fs.readFileSync(path.join(web, file)));
+    if (tempo) send('setCtl', { name: 'play.tempo_factor', val: String(tempo) });
     const l = new Float32Array(128), r = new Float32Array(128), out = new Float32Array(Math.ceil(secs * rate / 128) * 128);
     for (let at = 0; at < out.length; at += 128) { l.fill(0); r.fill(0); m.process([], [[l, r]], {}); for (let i = 0; i < 128; i++) out[at + i] = l[i] + r[i]; }
     return out;

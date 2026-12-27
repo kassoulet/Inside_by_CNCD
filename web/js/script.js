@@ -3,16 +3,22 @@
 // Everything is expressed in *ticks*: the original's own tick ISR (0x1c70c, PIT interrupt 0x27ecf, calibrated on the VGA retrace: 4 interrupts per frame
 // = ~280 Hz) drives the palette fades and the per-scene clocks [0x1058c8].  DSMI is told 35 time units (1/10000 s) per ISR call (0x1d010: [0x199f00]*2500*3.48e-6 = 35),
 // so the music clock advances 3.5 ms per tick: TICK_HZ = 10000/35 = 285.714 ticks per music second.  The timeline is a pure function of the tick count.
+// The value before rounding is 35.56 and an interrupt comes every 35.67 units (4 per retrace, 280.35 a second), so the program plays its music 1.9 % slower than the module says: the demo
+// lasts 186.3 s, not 182.75.  STRETCH = seconds per music second.  35.67/35 = 1.01915 is what the program does; libopenmpt, asked for TEMPO, rounds its ticks to whole samples and does 1.019495
+// at 48 kHz (tools/tempotest.mjs), and the picture goes by that, so the two stay together: 70.06 pictures a second instead of 70.09.
 // Of these interrupts only one in four does the visible work: palette step, page flip, scene callback A (counter [0x199f10] = 0, i.e. once per refresh).  The other three only advance the counters
 // [0x1058c4] (global) and [0x1058c8] (scene), so per refresh: counters +4, everything else +1 (re/notes_timing.md, checked with golden.py --gate).
 // The *frame* rate of the original was whatever the PC managed (the demo is not frame-locked); scenes that accumulate state per rendered frame use FRAME_TICKS ticks per frame
 // (10 = 28.6 fps, the rate of the golden captures).
 import { Fade } from './fade.js';
 export const TICK_HZ = 10000 / 35;
+export const RATE = 48000, TEMPO = 0.98121, STRETCH = 1.019495;
+export const TICKS_PER_SECOND = TICK_HZ / STRETCH;
 export const FRAME_TICKS = 10;
-// The player draws one picture per refresh of the original's 70 Hz mode 13h screen = every 4 tick interrupts (71.4 pictures per second of music, the original's own calibration figure).
+// The player draws one picture per refresh of the original's 70 Hz mode 13h screen = every 4 tick interrupts (71.4 pictures per second of music, 70.06 a second).
 export const PICTURE_TICKS = 4;
-export const pictureTick = (t) => Math.floor(t * TICK_HZ / PICTURE_TICKS + 1e-6) * PICTURE_TICKS;
+/** the tick of the picture shown t seconds after the start */
+export const pictureTick = (t) => Math.floor(t * TICKS_PER_SECOND / PICTURE_TICKS + 1e-6) * PICTURE_TICKS;
 // handler address -> meaning (see WRITEUP-effects.md for how each was identified)
 export const OPS = { '0x1c498': 'white', '0x1c454': 'invert', '0x1c438': 'black', '0x1c228': 'nop' };
 // scene start handlers (set the per-frame callbacks [0x1058b4]/[0x105888] via 0x1caf4/0x1cb04) -> scene id

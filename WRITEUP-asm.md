@@ -254,7 +254,8 @@ The demo does not trust the DSMI clock. It measures the monitor with the PIT, th
 
 The measurement is repeated until two consecutive values agree within 4 counts; the ISR (0x27ecf) re-arms the one-shot and on every 4th interrupt busy-waits for the
 next retrace edge so that the 4 callbacks stay locked to vblank (~280 Hz on a 70 Hz mode 13h monitor). DSMI is told `35 x 1/10000 s` per call
-(0x1d010: `[0x199f00]*2500*3.4809e-6`) so the music keeps its tempo. **One tick = 3.5 ms of music; 285.714 ticks per second**; the demo script and every
+(0x1d010: `[0x199f00]*2500*3.4809e-6` = 35.56, cut to 35). An interrupt really comes every 35.67 units, so the music runs 1.9 % slower than the module's tempo (0.9813 s of music per second, `re/timer_run.py`), and the port
+does the same. **One tick = 3.5 ms of music; 285.714 ticks per second of music**, 280.35 per second; the demo script and every
 scene clock count these ticks (palette steps and scene callbacks take one in four, see below). This is why the JS port can run from the music position alone.
 
 ## 15. Float palette fades (0x1c540)

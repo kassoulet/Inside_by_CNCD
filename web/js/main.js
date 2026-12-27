@@ -1,13 +1,13 @@
 import { ChiptuneJsPlayer } from '../vendor/chiptune3.js';
 import { loadDat } from './dat.js';
-import { Timeline, TICK_HZ, PICTURE_TICKS, pictureTick } from './script.js';
+import { Timeline, TICKS_PER_SECOND, PICTURE_TICKS, pictureTick, RATE, TEMPO } from './script.js';
 import { FACTORIES } from './scenes/index.js';
 import { PlayClock } from './playclock.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('screen'), g = canvas.getContext('2d'), img = g.createImageData(320, 200), px = new Uint32Array(img.data.buffer);
 const fb = new Uint8Array(64000), lut = new Uint32Array(256);
-let dat, tl, scenes = {}, T_END = 182.75, ac = null, cp = null, ready = null, amf = null;
+let dat, tl, scenes = {}, T_END = 186.3, ac = null, cp = null, ready = null, amf = null;
 let playing = false, lastTick = -1, lastKey = '', dbg = false, errShown = {};
 
 const SPEEDS = [1, 0.7, 0.5, 0.35, 0.33, 0.3, 0.25];
@@ -29,7 +29,7 @@ function draw(tick, force) {
   for (let i = 0; i < 64000; i++) px[i] = lut[fb[i]];
   g.putImageData(img, 0, 0);
   $('scene').textContent = st.ended ? 'end' : st.seg ? st.seg.id : '';
-  if (dbg) $('msg').textContent = 'tick ' + tick + '  scene ' + (st.seg ? st.seg.id : '-') + ' +' + st.sceneTick + '\nt=' + (tick / TICK_HZ).toFixed(2) + 's';
+  if (dbg) $('msg').textContent = 'tick ' + tick + '  scene ' + (st.seg ? st.seg.id : '-') + ' +' + st.sceneTick + '\nt=' + (tick / TICKS_PER_SECOND).toFixed(2) + 's';
   else if ($('msg').textContent) $('msg').textContent = '';
 }
 
@@ -42,17 +42,17 @@ async function init() {
   tl.setSpeed(speed);
   { const sp = $('speed'); for (const v of SPEEDS) { const o = document.createElement('option'); o.value = v; o.textContent = 'speed ' + v.toFixed(2) + (v === 0.25 ? ' (original)' : ''); sp.appendChild(o); } sp.value = SPEEDS.includes(speed) ? speed : 0.25;
     sp.onchange = () => { speed = +sp.value; try { localStorage.setItem('inside-speed3', speed); } catch (e) {} tl.setSpeed(speed); lastTick = -1; draw(pictureTick(nowT()), true); sp.blur(); }; }
-  T_END = tl.endTick / TICK_HZ;
+  T_END = tl.endTick / TICKS_PER_SECOND;
   $('tend').textContent = fmt(T_END);
   const jump = $('jump'); jump.innerHTML = '<option value="">scene...</option>';
-  tl.segs.forEach((s, i) => { const o = document.createElement('option'); o.value = s.start / TICK_HZ; o.textContent = (i + 1) + '. ' + s.id + ' (' + fmt(s.start / TICK_HZ) + ')'; jump.appendChild(o); });
+  tl.segs.forEach((s, i) => { const o = document.createElement('option'); o.value = s.start / TICKS_PER_SECOND; o.textContent = (i + 1) + '. ' + s.id + ' (' + fmt(s.start / TICKS_PER_SECOND) + ')'; jump.appendChild(o); });
   $('status').textContent = 'ready: ' + dat.entries.length + ' files unpacked from INSIDE.DAT, ' + tl.segs.length + ' scene segments, ' + tl.entries.length + ' script entries.';
   draw(0, true); frame();
 }
 
 async function initAudio() {
   if (ac) return;
-  ac = new AudioContext();
+  ac = new AudioContext({ sampleRate: RATE });
   // EYE.AMF is a 4-channel Amiga-style module with hard L/R panning; full stereo separation (100)
   // puts each voice in one speaker only. libopenmpt's stereo separation render param (percent,
   // 0 = mono .. 100 = panning as written, up to 200 = extra wide) pulls the channels together.
@@ -67,7 +67,8 @@ async function initAudio() {
 let started = false;   // AMF loaded into the worklet
 async function play(from) {
   await initAudio();
-  if (!started) { started = true; cp.play(amf.slice(0)); cp.pause(); await new Promise(r => { cp.onMetadata(r); setTimeout(r, 800); }); clock.attach(ac, cp); await clock.wake(); }
+  if (!started) { started = true; cp.play(amf.slice(0)); cp.setTempo(String(TEMPO)); cp.pause();   // the original's timer plays the module 1.9 % slower than written (script.js)
+    await new Promise(r => { cp.onMetadata(r); setTimeout(r, 800); }); clock.attach(ac, cp); await clock.wake(); }
   else ac.resume();
   if (from !== undefined) clock.seek(from);
   playing = true; clock.start(); ui();
@@ -109,13 +110,13 @@ addEventListener('keydown', e => {
   else if (k === 'ArrowLeft') { e.preventDefault(); seek(t - step); }
   else if (k === 'ArrowRight') { e.preventDefault(); seek(t + step); }
   else if (k === 'Home') seek(0); else if (k === 'End') seek(T_END - 0.5);
-  else if (k === ',' ) { if (!playing) seek((pictureTick(t) - PICTURE_TICKS / 2) / TICK_HZ); } else if (k === '.') { if (!playing) seek((pictureTick(t) + PICTURE_TICKS * 1.5) / TICK_HZ); }
+  else if (k === ',' ) { if (!playing) seek((pictureTick(t) - PICTURE_TICKS / 2) / TICKS_PER_SECOND); } else if (k === '.') { if (!playing) seek((pictureTick(t) + PICTURE_TICKS * 1.5) / TICKS_PER_SECOND); }
   else if (k === 'f' || k === 'F') $('fs').click();
   else if (k === 'm' || k === 'M') $('mute').click();
   else if (k === 'd' || k === 'D') { dbg = !dbg; lastTick = -1; }
   else if (k === 'c' || k === 'C') $('crt').click();
   else if (k === 'p' || k === 'P') canvas.classList.toggle('smooth');
-  else if (k >= '1' && k <= '9') { const s = tl.segs[+k - 1]; if (s) seek(s.start / TICK_HZ); }
+  else if (k >= '1' && k <= '9') { const s = tl.segs[+k - 1]; if (s) seek(s.start / TICKS_PER_SECOND); }
 });
 // CRT scanlines: display only. The overlay period must be a whole number k of device pixels per source row
 // (k = floor(available device px / 200)), so the canvas is sized to k*200 device px high (4:3) while on.
