@@ -1,5 +1,16 @@
 # INSIDE (CNCD, The Gathering 1996) - JavaScript port + reverse engineering
 
+<!-- screenshots -->
+<p align="center">
+<a href="https://kassoulet.github.io/Inside_by_CNCD/"><img src="figures/screenshots/1.webp" width="24%" alt="Screenshot 1 of the web port"></a>
+<a href="https://kassoulet.github.io/Inside_by_CNCD/"><img src="figures/screenshots/2.webp" width="24%" alt="Screenshot 2 of the web port"></a>
+<a href="https://kassoulet.github.io/Inside_by_CNCD/"><img src="figures/screenshots/3.webp" width="24%" alt="Screenshot 3 of the web port"></a>
+<a href="https://kassoulet.github.io/Inside_by_CNCD/"><img src="figures/screenshots/4.webp" width="24%" alt="Screenshot 4 of the web port"></a>
+</p>
+
+Pictures of the web port. [Play it in the browser](https://kassoulet.github.io/Inside_by_CNCD/).
+<!-- /screenshots -->
+
 ## Run
 ```
 cd web && python3 -m http.server 8000      # http://localhost:8000/  (click / Space to start: sound needs a user gesture)
