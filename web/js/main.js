@@ -2,24 +2,19 @@ import { ChiptuneJsPlayer } from '../vendor/chiptune3.js';
 import { loadDat } from './dat.js';
 import { Timeline, TICK_HZ, PICTURE_TICKS, pictureTick } from './script.js';
 import { FACTORIES } from './scenes/index.js';
+import { PlayClock } from './playclock.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('screen'), g = canvas.getContext('2d'), img = g.createImageData(320, 200), px = new Uint32Array(img.data.buffer);
 const fb = new Uint8Array(64000), lut = new Uint32Array(256);
 let dat, tl, scenes = {}, T_END = 182.75, ac = null, cp = null, ready = null, amf = null;
-let playing = false, tBase = 0, cBase = 0, tPaused = 0, lastTick = -1, lastKey = '', dbg = false, errShown = {};
+let playing = false, lastTick = -1, lastKey = '', dbg = false, errShown = {};
 
 const SPEEDS = [1, 0.7, 0.5, 0.35, 0.33, 0.3, 0.25];
 let speed = +(new URLSearchParams(location.search).get('speed') || localStorage.getItem('inside-speed3') || 0.25);
 const fmt = t => { t = Math.max(0, t); const m = Math.floor(t / 60); return m + ':' + (t % 60).toFixed(1).padStart(4, '0'); };
-// audio clock without its steps: AudioContext.currentTime advances in blocks (two refreshes can read the same value), so it is followed with performance.now() in between
-let clockOff = NaN;
-function audioNow() {
-  const p = performance.now() / 1000, d = ac.currentTime - p;
-  clockOff = Math.abs(d - clockOff) < 0.05 ? clockOff + (d - clockOff) * 0.05 : d;   // (NaN or a real jump: take the audio clock as it is)
-  return p + clockOff;
-}
-const nowT = () => playing ? Math.max(0, Math.min(T_END, tBase + (audioNow() - cBase))) : tPaused;
+// tied to the audio clock without its steps; the module is put where the picture is, to the sample
+const clock = new PlayClock(), nowT = () => Math.min(T_END, clock.read());
 
 function pal2lut(p) { for (let i = 0; i < 256; i++) { const r = p[i * 3], gg = p[i * 3 + 1], b = p[i * 3 + 2]; lut[i] = 0xff000000 | ((b << 2 | b >> 4) << 16) | ((gg << 2 | gg >> 4) << 8) | (r << 2 | r >> 4); } }
 
@@ -64,7 +59,6 @@ async function initAudio() {
   cp = new ChiptuneJsPlayer({ context: ac, repeatCount: 0, interpolationFilter: 8, stereoSeparation: 50 });
   cp.gain.connect(ac.destination);
   ready = new Promise(r => cp.onInitialized(r));
-  cp.onProgress(m => { if (playing && Math.abs(m.pos - nowT()) > 0.15 && m.pos < T_END + 5) { tBase = m.pos; cBase = audioNow(); } });   // resync clock to the worklet
   cp.onEnded(() => { });
   amf = await (await fetch('assets/EYE.AMF')).arrayBuffer();
   await ready;
@@ -73,22 +67,19 @@ async function initAudio() {
 let started = false;   // AMF loaded into the worklet
 async function play(from) {
   await initAudio();
-  await ac.resume();
-  const t = from ?? tPaused;
-  if (!started) { cp.play(amf.slice(0)); started = true; await new Promise(r => { cp.onMetadata(r); setTimeout(r, 800); }); }
-  else cp.unpause();
-  if (t > 0.01) cp.setPos(t);
-  tBase = t; cBase = audioNow(); playing = true; ui();
+  if (!started) { started = true; cp.play(amf.slice(0)); cp.pause(); await new Promise(r => { cp.onMetadata(r); setTimeout(r, 800); }); clock.attach(ac, cp); await clock.wake(); }
+  else ac.resume();
+  if (from !== undefined) clock.seek(from);
+  playing = true; clock.start(); ui();
 }
-function pause() { if (!playing) return; tPaused = nowT(); playing = false; if (cp) cp.pause(); ui(); }
-function toggle() { playing ? pause() : (tPaused >= T_END - 0.05 ? play(0) : play()); }
+function pause() { if (!playing) return; playing = false; clock.stop(); clock.seek(nowT()); ui(); }
+function toggle() { playing ? pause() : (nowT() >= T_END - 0.05 ? play(0) : play()); }
 function seek(t) {
   t = Math.max(0, Math.min(T_END - 0.02, t));
-  if (playing) { tBase = t; cBase = audioNow(); } else tPaused = t;
-  if (cp && started) cp.setPos(t);
+  clock.seek(t);
   lastTick = -1; draw(pictureTick(t), true);
 }
-function ui() { $('play').innerHTML = playing ? '&#10073;&#10073;' : '&#9654;'; $('big').hidden = playing || tPaused > 0.05; $('big').setAttribute('aria-label', playing ? 'Pause' : 'Play'); }
+function ui() { $('play').innerHTML = playing ? '&#10073;&#10073;' : '&#9654;'; $('big').hidden = playing || nowT() > 0.05; $('big').setAttribute('aria-label', playing ? 'Pause' : 'Play'); }
 function setVol() { const v = $('vol').value / 100; if (cp) cp.setVol(muted ? 0 : v * v); }
 let muted = false;
 
@@ -97,7 +88,7 @@ function frame() {
   if (tick !== lastTick) { lastTick = tick; draw(tick); }
   if (!seeking) $('seek').value = Math.round(t / T_END * 1000);
   $('tcur').textContent = fmt(t);
-  if (playing && t >= T_END - 1e-3) { tPaused = T_END; playing = false; if (cp) cp.pause(); ui(); }
+  if (playing && t >= T_END - 1e-3) pause();
   requestAnimationFrame(frame);
 }
 let seeking = false;

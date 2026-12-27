@@ -89,3 +89,18 @@ Before the reason was known, 0.25 was a fit on a DOSBox-X run (`dosbox-x.conf`, 
 
 **Timing audit (2026-11, `re/notes_timing.md`).** Derived from the code: the nominal tick is exactly 285.714 per music second at 70 Hz (35 units per tick), and the demo's own PIT calibration measured under DOSBox-X gives the same 35 units, and the ISR costs only ~28k instructions per tick (~9 % of cycles=fixed 90000). **The 0.25 is explained (2026-12-26):** the tick ISR counts every interrupt, but it does its palette step, the page flip and the scene's callback only when the PIT handler's counter `[0x199f10]` is 0, i.e. on one interrupt in four = once per refresh.
 The first captures called the ISR without that counter, so there these ran 4 times too often; since 2026-12-26 the player follows runs that have it (next section).
+
+## Music and picture
+
+libopenmpt goes to the next row when it is sent to a time, so after a jump the music was ahead of the picture by up to a row, and the player only corrected more than 150 ms. Now the picture's time comes from the audio clock without its steps (`web/js/playclock.js`), and the module starts at the picture's time to the sample (`setPosAt`, added to `web/vendor/chiptune3.worklet.js`).
+
+| music minus picture, ms (Firefox, 48 kHz, 2026-12-27) | before | now |
+|---|---|---|
+| played from the start | +29.2 | +1.2 |
+| after 9 jumps | +0.4 to +118.8 | -0.9 to +2.1 |
+| after a pause | +16.6 | +0.5 |
+| after 20 s of playing | +3.8 | +0.3 |
+
+Measured with `node tools/musictest.mjs` (headless, muted): the samples the player really puts out are recorded in the page, found again in an uninterrupted rendering of the module, and compared with the picture's time at every refresh; one run each. It fails on the old player (`WEB=DIR` serves another copy). The pictures at the 9 jump times are the same as before (`--pictures`). Not checked: the delay of the sound card and the screen, 44.1 kHz, Chrome, the sound by ear.
+
+Play after the end starts the demo again; before, the music stayed at its end and pulled the picture back there. New pictures per second in Firefox at 60 refreshes per second: 55.4 before, 55.5 now.

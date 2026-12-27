@@ -38,3 +38,8 @@ Checked with `golden.py 157.451 60 DIR 1 --k=4 [--gate]`: 240 ISR calls, counter
 * **Handlers**: 0x25358 (flower) ends in 0x1c454 (inverted) for odd shapes, 0x1c498 for even ones; 0x26098 (twirl) sets its palette before the 0x1c454 listed after it; the intro's handler 0x1f8c8 does not set the palette again (that restarted the fade from truncated values); flight's 0x1ec28 has no inverted flash, it came from the catch-up of runs started at 98.38 s.
 * **Frame-bound speeds**: only nigga and flower wait for the flip, so nigga's camera drift is 30 units per refresh on a PC that keeps up. Water, intro and temple draw as often as they can: fish, ripples and drops have no speed of their own.
 * Numbers: README, "Faithful vs approximated".
+
+## Music where the picture is (2026-12-27)
+- Before: module sent with set_position_seconds (lands on the next row), the player only corrected more than 150 ms. Old/new, music minus picture in ms: start +29.2 / +1.2, 9 jumps +0.4 to +118.8 / -0.9 to +2.1, after a pause +16.6 / +0.5, after 20 s +3.8 / +0.3 (`node tools/musictest.mjs`).
+- Now `web/js/playclock.js`: the audio clock smoothed (Firefox moves it in 10.7/21.3 ms steps; the first readings are averaged, a new context's clock is waited for), module placed by `setPosAt {pos, at}`, placed again if it is ever more than 30 ms off.
+- In an uninterrupted render the module's rows stay within one 2.7 ms block of libopenmpt's row table, so there is no drift to correct.
