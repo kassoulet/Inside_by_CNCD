@@ -7,7 +7,7 @@ import { PlayClock } from './playclock.js';
 const $ = id => document.getElementById(id);
 const canvas = $('screen'), g = canvas.getContext('2d'), img = g.createImageData(320, 200), px = new Uint32Array(img.data.buffer);
 const fb = new Uint8Array(64000), lut = new Uint32Array(256);
-let dat, tl, scenes = {}, T_END = 186.3, ac = null, cp = null, ready = null, amf = null;
+let dat, tl, scenes = {}, T_END = 185.9, ac = null, cp = null, ready = null, amf = null;
 let playing = false, lastTick = -1, lastKey = '', dbg = false, errShown = {};
 
 const SPEEDS = [1, 0.7, 0.5, 0.35, 0.33, 0.3, 0.25];
@@ -67,7 +67,7 @@ async function initAudio() {
 let started = false;   // AMF loaded into the worklet
 async function play(from) {
   await initAudio();
-  if (!started) { started = true; cp.play(amf.slice(0)); cp.setTempo(String(TEMPO)); cp.pause();   // the original's timer plays the module 1.9 % slower than written (script.js)
+  if (!started) { started = true; cp.play(amf.slice(0)); cp.setTempo(String(TEMPO)); cp.pause();   // the original's timer plays the module 1.7 % slower than written (script.js)
     await new Promise(r => { cp.onMetadata(r); setTimeout(r, 800); }); clock.attach(ac, cp); await clock.wake(); }
   else ac.resume();
   if (from !== undefined) clock.seek(from);

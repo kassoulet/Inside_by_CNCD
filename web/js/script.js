@@ -3,19 +3,20 @@
 // Everything is expressed in *ticks*: the original's own tick ISR (0x1c70c, PIT interrupt 0x27ecf, calibrated on the VGA retrace: 4 interrupts per frame
 // = ~280 Hz) drives the palette fades and the per-scene clocks [0x1058c8].  DSMI is told 35 time units (1/10000 s) per ISR call (0x1d010: [0x199f00]*2500*3.48e-6 = 35),
 // so the music clock advances 3.5 ms per tick: TICK_HZ = 10000/35 = 285.714 ticks per music second.  The timeline is a pure function of the tick count.
-// The value before rounding is 35.56 and an interrupt comes every 35.67 units (4 per retrace, 280.35 a second), so the program plays its music 1.9 % slower than the module says: the demo
-// lasts 186.3 s, not 182.75.  STRETCH = seconds per music second.  35.67/35 = 1.01915 is what the program does; libopenmpt, asked for TEMPO, rounds its ticks to whole samples and does 1.019495
-// at 48 kHz (tools/tempotest.mjs), and the picture goes by that, so the two stay together: 70.06 pictures a second instead of 70.09.
+// The value before rounding is 35.56 and an interrupt comes every 35.67 units (4 per retrace, 280.35 a second), so its music clock is 1.9 % slow; a module tick (1/52 s)
+// is 192 such units instead of 192.3, which gives 0.16 % back.  So the program plays its music 1.7 % slower than the module says: the demo lasts 185.9 s, not 182.75.  STRETCH = seconds per
+// second of the module.  The program does 1.01752 (re/timer_run.py); libopenmpt, asked for TEMPO, rounds its ticks to whole samples and does 1.01733 at 48 kHz (tools/tempotest.mjs), and
+// the picture goes by that, so the two stay together.
 // Of these interrupts only one in four does the visible work: palette step, page flip, scene callback A (counter [0x199f10] = 0, i.e. once per refresh).  The other three only advance the counters
 // [0x1058c4] (global) and [0x1058c8] (scene), so per refresh: counters +4, everything else +1 (re/notes_timing.md, checked with golden.py --gate).
 // The *frame* rate of the original was whatever the PC managed (the demo is not frame-locked); scenes that accumulate state per rendered frame use FRAME_TICKS ticks per frame
 // (10 = 28.6 fps, the rate of the golden captures).
 import { Fade } from './fade.js';
 export const TICK_HZ = 10000 / 35;
-export const RATE = 48000, TEMPO = 0.98121, STRETCH = 1.019495;
+export const RATE = 48000, TEMPO = 0.983, STRETCH = 1.01733;
 export const TICKS_PER_SECOND = TICK_HZ / STRETCH;
 export const FRAME_TICKS = 10;
-// The player draws one picture per refresh of the original's 70 Hz mode 13h screen = every 4 tick interrupts (71.4 pictures per second of music, 70.06 a second).
+// The player draws one picture per refresh of the original's 70 Hz mode 13h screen = every 4 tick interrupts (71.4 pictures per second of music, 70.21 a second).
 export const PICTURE_TICKS = 4;
 /** the tick of the picture shown t seconds after the start */
 export const pictureTick = (t) => Math.floor(t * TICKS_PER_SECOND / PICTURE_TICKS + 1e-6) * PICTURE_TICKS;

@@ -13,6 +13,6 @@ const rows = (m, from, secs) => { const out = []; let was = ''; for (let n = 0; 
 const end = times[36][24], off = R => Math.max(...R.filter(([o, row]) => times[o][row] <= end).map(([o, row, t]) => Math.abs(t - times[o][row] * STRETCH)));
 const whole = rows(make(), 0, end * STRETCH), far = off(whole), last = whole.at(-1);
 let jumps = 0; for (let t = 3; t < end; t += 7.3) { const m = make(); m.jump(t); jumps = Math.max(jumps, off(rows(m, t, 1).slice(1))); }
-const said = `the original's timer: ${(10000 / 35 / (4 * 25175000 / (800 * 449))).toFixed(6)} s per music second; here ${(last[2] / times[last[0]][last[1]]).toFixed(6)}, STRETCH ${STRETCH}`;
+const said = `the original's timer: ${(10000 / 35 / (4 * 25175000 / (800 * 449)) * 192 * 52 / 10000).toFixed(6)} s per music second; here ${(last[2] / times[last[0]][last[1]]).toFixed(6)}, STRETCH ${STRETCH}`;
 console.log(`${said}\n${whole.length} rows, the farthest ${(far * 1000).toFixed(1)} ms from its time; after jumps ${(jumps * 1000).toFixed(1)} ms (blocks of ${(128000 / RATE).toFixed(1)} ms)`);
 process.exit(far < 0.006 && jumps < 0.006 ? 0 : 1);

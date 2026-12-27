@@ -22,7 +22,7 @@ Gathering 1996. 113 KB of executable, a 2.7 MB LZSS-packed `INSIDE.DAT` (96 file
 * **VGA mode 13h, 320x200, 256 colours.** The pixels are **not square**: a CRT shows 320x200 on a 4:3 screen, so each pixel is 1.2 times taller than wide. The engine knows:
   its vertical focal length is `fy = fx * 5/6` (`fx = 42*128 = 5376`, `fy = 4480` for the logo's fov 42; 200/240 = 0.8333). The port draws the real 320x200 index
   buffer into a canvas stretched to a 4:3 box.
-* **One tick = 3.5 ms of music, 285.714 per second of music.** (The program's timer plays the module 1.9 % slower than written, so that is 280 a second; the times below are the module's.) A PIT interrupt phase-locked to the vertical retrace (see the asm write-up, snippet 14) calls the
+* **One tick = 3.5 ms of music, 285.714 per second of music.** (The program's timer plays the module 1.7 % slower than written, so that is 280 a second; the times below are the module's.) A PIT interrupt phase-locked to the vertical retrace (see the asm write-up, snippet 14) calls the
   tick interrupt four times per refresh; three of them only count, the fourth steps the palette, flips the page and calls the scene's *A callback*. The frame function *B* runs from the main loop as fast as it can. Everything the demo shows is a function of the tick counter,
   not of the frame number, except a few accumulations per rendered frame (water, temple pages).
 * **The script is keyed on the music.** A 97-entry table `{order, row, handler}` (0x1032e4) is compared with the DSMI position every main-loop iteration. 1 row =
