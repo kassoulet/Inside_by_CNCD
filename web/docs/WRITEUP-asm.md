@@ -254,7 +254,8 @@ The demo does not trust the DSMI clock. It measures the monitor with the PIT, th
 
 The measurement is repeated until two consecutive values agree within 4 counts; the ISR (0x27ecf) re-arms the one-shot and on every 4th interrupt busy-waits for the
 next retrace edge so that the 4 callbacks stay locked to vblank (~280 Hz on a 70 Hz mode 13h monitor). DSMI is told `35 x 1/10000 s` per call
-(0x1d010: `[0x199f00]*2500*3.4809e-6`) so the music keeps its tempo. **One tick = 3.5 ms of music; 285.714 ticks per second**; the demo script and every
+(0x1d010: `[0x199f00]*2500*3.4809e-6` = 35.56, cut to 35). An interrupt really comes every 35.67 units, so this clock is 1.9 % slow; the player counts a module tick (1/52 s) as 192 units instead of 192.3, so the music runs 1.7 % slower than the module's tempo (`re/timer_run.py`), and the port
+does the same. **One tick = 3.5 ms of music; 285.714 ticks per second of music**, 280.35 per second; the demo script and every
 scene clock count these ticks (palette steps and scene callbacks take one in four, see below). This is why the JS port can run from the music position alone.
 
 ## 15. Float palette fades (0x1c540)
@@ -270,9 +271,9 @@ scene clock count these ticks (palette steps and scene callbacks take one in fou
 `0x1c4ac(f, n)` computes `adder[i] = (base[i]*f - cur[i]) / n` once, the ISR adds it once per refresh and truncates to the DAC. Flashes, inverted flashes and fade-outs are
 all the same routine with different targets. `web/js/fade.js` matches the emulated original exactly on every refresh (README, "Faithful vs approximated").
 
-**Correction on the tick rate (snippet 14).** 285.714 ticks per music second was derived for a 70 Hz monitor with four tick interrupts per retrace; the demo calibrates its tick from a PIT measurement of the monitor and gives DSMI a tick length computed from it, so the real number of ticks per second of music depends on the machine. A run of the original (reported: DOSBox) shows the in-scene animation at about 0.30-0.35 of the emulated rate. The port keeps the tick-exact scenes and exposes the ratio as the player's *speed* setting (default now 0.25, fitted on a DOSBox-X run: scene cuts follow the 285.7 Hz ticks but the in-scene animation runs at 0.25).
+**Correction on the tick rate (snippet 14).** 285.714 ticks per music second was derived for a 70 Hz monitor with four tick interrupts per retrace; the demo calibrates its tick from a PIT measurement of the monitor and gives DSMI a tick length computed from it, so the real number of ticks per second of music depends on the machine. A run of the original (reported: DOSBox) shows the in-scene animation at about 0.30-0.35 of the emulated rate. The port keeps the tick-exact scenes and exposes the ratio as the player's *speed* setting (default now 0.25, first fitted on a DOSBox-X run, explained below: scene cuts follow the 285.7 Hz ticks but the in-scene animation runs at 0.25).
 
-**Addendum (timing audit).** Verified: `0x1d010` receives `[0x199f00]` = the PIT period p (4086 at 70 Hz) -> 35 units; the same measurement run as a DOS .COM under DOSBox-X gives elapsed 34046..34108, i.e. nominal. The ISR is ~28k instructions per tick. See `re/notes_timing.md`: the 0.25 animation ratio of the DOSBox-X video is not explained by the calibration or by CPU load.
+**Addendum (timing audit).** Verified: `0x1d010` receives `[0x199f00]` = the PIT period p (4086 at 70 Hz) -> 35 units; the same measurement run as a DOS .COM under DOSBox-X gives elapsed 34046..34108, i.e. nominal. The ISR is ~28k instructions per tick. See `re/notes_timing.md`: neither the calibration nor the CPU load explains the 0.25 animation ratio of the DOSBox-X video; the next paragraph does.
 
 **The factor 0.25 explained (2026-12-26).** The PIT handler `0x27ecf` calls the tick ISR on all four interrupts of a refresh, but the ISR leaves early on three of them:
 ```
@@ -281,4 +282,4 @@ all the same routine with different targets. `web/js/fade.js` matches the emulat
 1c759: jne 0x1c7b8                 ; 1, 2, 3: done
 1c76e: call 0x1c540                ; 4th: palette step, page flip, the scene's per-tick callback
 ```
-So the music gets its 285.7 polls per second while the palette, the picture and the scene callback run once per refresh. The first captures for this port ran them on every interrupt, so its flashes were 4 times too short and everything computed from the counters 4 times too slow; both were corrected against runs with the counter (the flight scene's steering still has the old speed, see the README).
+So the music gets its 285.7 polls per second while the palette, the picture and the scene callback run once per refresh. The first captures for this port ran them on every interrupt, so its flashes were 4 times too short and everything computed from the counters 4 times too slow; both were corrected against runs with the counter.

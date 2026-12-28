@@ -1,7 +1,7 @@
 # INSIDE (CNCD, 1996) - effects, 3D engine, tricks, objects and scenes
 
 *INSIDE* by **CNCD** (code: wili, jouni, juliet; graphics: destop; music: Yolk & Legend; sound: DSMI by OC/Virtual Visions; extender: PMODE/W), released at The
-Gathering 1996. 113 KB of executable, a 2.7 MB LZSS-packed `INSIDE.DAT` (96 files), a 4-channel-ish AMF module `EYE.AMF` (677 KB). 182.75 s.
+Gathering 1996. 113 KB of executable, a 2.7 MB LZSS-packed `INSIDE.DAT` (96 files), a 4-channel-ish AMF module `EYE.AMF` (677 KB). 182.75 s as the module is written, 185.9 s as the original plays it (README).
 
 ## 0. At a glance
 
@@ -15,14 +15,14 @@ Gathering 1996. 113 KB of executable, a 2.7 MB LZSS-packed `INSIDE.DAT` (96 file
 
 ![3D objects](figures/objects_3d.png)
 
-*Figure (3D): twelve of the meshes in `INSIDE.DAT` (`.sro`: signed 16-bit vertices, triangle faces). An interactive viewer (three.js, orbit/zoom/wireframe) is in [`web/viewer3d.html`](web/viewer3d.html). Regenerate with `python3 tools/make_figures.py` (after running `golden.py` and `render_node.mjs` for the START times listed in the script) and `python3 tools/export_meshes.py > web/assets/meshes.json`.*
+*Figure (3D): twelve of the meshes in `INSIDE.DAT` (`.sro`: signed 16-bit vertices, triangle faces). An interactive viewer (three.js, orbit/zoom/wireframe) is in [`web/viewer3d.html`](viewer3d.html). Regenerate with `python3 tools/make_figures.py` (after running `golden.py` and `render_node.mjs` for the START times listed in the script) and `python3 tools/export_meshes.py > web/assets/meshes.json`.*
 
 ## 1. Display and timing
 
 * **VGA mode 13h, 320x200, 256 colours.** The pixels are **not square**: a CRT shows 320x200 on a 4:3 screen, so each pixel is 1.2 times taller than wide. The engine knows:
   its vertical focal length is `fy = fx * 5/6` (`fx = 42*128 = 5376`, `fy = 4480` for the logo's fov 42; 200/240 = 0.8333). The port draws the real 320x200 index
   buffer into a canvas stretched to a 4:3 box.
-* **One tick = 3.5 ms, 285.714 per second.** A PIT interrupt phase-locked to the vertical retrace (see the asm write-up, snippet 14) calls the
+* **One tick = 3.5 ms of music, 285.714 per second of music.** (The program's timer plays the module 1.7 % slower than written, so that is 280 a second; the times below are the module's.) A PIT interrupt phase-locked to the vertical retrace (see the asm write-up, snippet 14) calls the
   tick interrupt four times per refresh; three of them only count, the fourth steps the palette, flips the page and calls the scene's *A callback*. The frame function *B* runs from the main loop as fast as it can. Everything the demo shows is a function of the tick counter,
   not of the frame number, except a few accumulations per rendered frame (water, temple pages).
 * **The script is keyed on the music.** A 97-entry table `{order, row, handler}` (0x1032e4) is compared with the DSMI position every main-loop iteration. 1 row =
@@ -123,7 +123,7 @@ white and inverted flashes and switch to the next shape. The camera follows a **
 A **heightfield landscape** with **fog**: a 128x128 height table (sum of sin/cos terms, smoothed and mirrored; each cell `{height, shade}`) is rendered as a 19x19-vertex window
 (648 faces) following the camera, centred on the camera cell; texture coordinates `u = ((gx%18)+c)*8192/36` so the 512x512 `map.raw` tiles with a period of 18 cells without popping. Per-pixel
 `fog[fl][shd[sl][tex]]` is three chained table lookups (asm 1). **Cell shade from the slope**: `cos(atan(dh*k)+c)` computed with *one* `fpatan` (`atan2(y,1)`). **Three env-mapped
-ships** (`ship.sro`: **200 vertices, 399 faces**; river picture as environment) fly a formation steered by sines of the tick counter from a rand() start (in the player still at a quarter of the original's steering speed, see the README); the camera follows with its own jitter. The **sun** (`sun.raw`, 128x128,
+ships** (`ship.sro`: **200 vertices, 399 faces**; river picture as environment) fly a formation steered by sines of the tick counter from a rand() start; the camera follows with its own jitter. The **sun** (`sun.raw`, 128x128,
 keyed on the sky colour) and **8 lens flares** (lens1..5.raw: 74x63, 52x43, 31x23, 12x11, 4x4, plus the additive `flare.shd`) are placed along the line from the screen centre through the
 sun, `C + k(S-C)` with k = 0, -0.2, 0.5, 0.3, -1.3, -0.9, -0.47, -2.0, only when the sun is within the screen +-12 px. *Approximate*: the ships' env normals, the exact span rounding.
 

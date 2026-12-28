@@ -453,15 +453,16 @@ it, so the real number of ticks per second of music depends on the
 machine. A run of the original (reported: DOSBox) shows the in-scene
 animation at about 0.30-0.35 of the emulated rate. The port keeps the
 tick-exact scenes and exposes the ratio as the player's <em>speed</em>
-setting (default now 0.25, fitted on a DOSBox-X run: scene cuts follow
-the 285.7 Hz ticks but the in-scene animation runs at 0.25).</p>
+setting (default now 0.25, first fitted on a DOSBox-X run, explained
+below: scene cuts follow the 285.7 Hz ticks but the in-scene animation
+runs at 0.25).</p>
 <p><strong>Addendum (timing audit).</strong> Verified:
 <code>0x1d010</code> receives <code>[0x199f00]</code> = the PIT period p
 (4086 at 70 Hz) -&gt; 35 units; the same measurement run as a DOS .COM
 under DOSBox-X gives elapsed 34046..34108, i.e. nominal. The ISR is ~28k
-instructions per tick. See <code>re/notes_timing.md</code>: the 0.25
-animation ratio of the DOSBox-X video is not explained by the
-calibration or by CPU load.</p>
+instructions per tick. See <code>re/notes_timing.md</code>: neither the
+calibration nor the CPU load explains the 0.25 animation ratio of the
+DOSBox-X video; the next paragraph does.</p>
 <p><strong>The factor 0.25 explained (2026-12-26).</strong> The PIT
 handler <code>0x27ecf</code> calls the tick ISR on all four interrupts
 of a refresh, but the ISR leaves early on three of them:</p>

@@ -105,7 +105,7 @@ Checked in headless Firefox at 60 Hz: 58 to 60 different pictures per second in 
 Before the reason was known, 0.25 was a fit on a DOSBox-X run (`dosbox-x.conf`, cycles=fixed 90000): logo, credits, flower and water gave it sharply (NCC 0.83-0.92 against 0.6-0.84 at 0.20/0.30/0.50). The number of interrupts per second of music depends on the monitor, which the demo measures at start (285.7 at 70 Hz).
 
 **Timing audit (2026-11, `re/notes_timing.md`).** Derived from the code: the nominal tick is exactly 285.714 per music second at 70 Hz (35 units per tick), and the demo's own PIT calibration measured under DOSBox-X gives the same 35 units, and the ISR costs only ~28k instructions per tick (~9 % of cycles=fixed 90000). **The 0.25 is explained (2026-12-26):** the tick ISR counts every interrupt, but it does its palette step, the page flip and the scene's callback only when the PIT handler's counter `[0x199f10]` is 0, i.e. on one interrupt in four = once per refresh.
-The first captures called the ISR without that counter, so there these ran 4 times too often; since 2026-12-26 the player follows runs that have it (next section).
+The first captures called the ISR without that counter, so there these ran 4 times too often; since 2026-12-26 the player follows runs that have it ("Faithful vs approximated" above).
 
 ## Music and picture
 

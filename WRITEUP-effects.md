@@ -1,7 +1,7 @@
 # INSIDE (CNCD, 1996) - effects, 3D engine, tricks, objects and scenes
 
 *INSIDE* by **CNCD** (code: wili, jouni, juliet; graphics: destop; music: Yolk & Legend; sound: DSMI by OC/Virtual Visions; extender: PMODE/W), released at The
-Gathering 1996. 113 KB of executable, a 2.7 MB LZSS-packed `INSIDE.DAT` (96 files), a 4-channel-ish AMF module `EYE.AMF` (677 KB). 182.75 s.
+Gathering 1996. 113 KB of executable, a 2.7 MB LZSS-packed `INSIDE.DAT` (96 files), a 4-channel-ish AMF module `EYE.AMF` (677 KB). 182.75 s as the module is written, 185.9 s as the original plays it (README).
 
 ## 0. At a glance
 
